@@ -169,7 +169,7 @@ encoded and used as a Fernet key. Both server and implant MUST use the same key.
 
 ```yaml
 network:
-  port: 80
+  port: 8080
   bind_address: ""           # "" means listen on all interfaces
   c2_server: "10.0.0.5"      # <-- YOUR team server IP (or "localhost" for testing)
 ```
@@ -319,7 +319,7 @@ python run_server.py
 
 Output:
 ```
-C2 server listening on 0.0.0.0:80
+C2 server listening on 0.0.0.0:8080
 operator@server:~$
 ```
 

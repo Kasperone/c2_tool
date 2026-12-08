@@ -146,7 +146,7 @@ queued asynchronously and delivered when the implant next beacons in.
 
 ```yaml
 network:
-  port: 80
+  port: 8080
   bind_address: ""
   c2_server: "localhost"
 beacon:
@@ -187,7 +187,15 @@ Two loading paths:
 1. **ModuleLoader.load_module(name)** — imports from `c2/modules/<name>.py`
 2. **ModuleLoader.execute_from_source(source)** — runs Python source sent by server
 
-Built-in modules: portscan, credharvest, screenshot, keylogger, rportfwd, p2p_pivot, dns_tunnel, multi_op, persistence, loader
+Built-in modules (18, plus the loader): portscan, credharvest, screenshot, keylogger,
+rportfwd, p2p_pivot, dns_tunnel, multi_op, persistence, enum_local, browser_cookies,
+clipboard_monitor, host_discovery, privesc_detect, webcam_capture, ad_enum,
+scripting_api, activity_report
+
+`persistence` is the exception to the `run()` convention: it exposes
+`persist_cron` / `persist_systemd` / `persist_registry_run` /
+`persist_scheduled_task` and is driven by the `client persist` command rather than
+`client module`.
 
 ## Activity Logging
 
