@@ -18,7 +18,9 @@ class SessionManager:
     def register_client(self, client_str: str) -> int:
         with self.lock:
             if client_str in self.sessions.values():
-                return list(self.sessions.keys())[list(self.sessions.values()).index(client_str)]
+                session_id = list(self.sessions.keys())[list(self.sessions.values()).index(client_str)]
+                self._sync_active_labels(session_id)
+                return session_id
             self.pwned_id += 1
             self.sessions[self.pwned_id] = client_str
             parts = client_str.split("@")
@@ -26,7 +28,13 @@ class SessionManager:
             hostname = parts[1] if len(parts) > 1 else ""
             if self.activity_log:
                 self.activity_log.log_session(self.pwned_id, client_str, hostname=hostname, account=account)
+            self._sync_active_labels(self.pwned_id)
             return self.pwned_id
+
+    def _sync_active_labels(self, session_id: int) -> None:
+        """Keep the console prompt showing the active implant."""
+        if session_id == self.active_session_id:
+            self.client_account, self.client_hostname = self.get_client_parts(session_id)
 
     def get_client_parts(self, session_id: int = None) -> tuple[str, str]:
         sid = session_id or self.active_session_id

@@ -206,25 +206,17 @@ Useful for writing reports after an engagement.
 ## 6. Starting the Team Server
 
 ```bash
-python run_server.py
-```
-
-Or with a custom config file:
-
-```bash
-python run_server.py config.yaml
-```
-
-Or via environment variable:
-
-```bash
+python run_server.py                  # bundled config/default.yaml
+python run_server.py --port 8080      # non-privileged port (default is 8080)
+python run_server.py config.yaml      # positional config path
+python run_server.py -c config.yaml --host 127.0.0.1 --profile jquery_cdn
 C2_CONFIG=config.yaml python run_server.py
 ```
 
 You will see:
 
 ```
-C2 server listening on 0.0.0.0:80
+C2 server listening on 0.0.0.0:8080
 Activity logging to c2_activity.db
 operator@server:~$
 ```

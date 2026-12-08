@@ -3,7 +3,7 @@
 
 # Network settings
 network:
-  port: 80
+  port: 8080  # non-privileged default; use 80/443 only when you have root
   bind_address: ""
   c2_server: "localhost"
 

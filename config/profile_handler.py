@@ -6,6 +6,17 @@ from urllib.parse import quote
 from typing import Optional
 
 
+def resolve_profile_name(cli_profile: Optional[str] = None, config=None) -> Optional[str]:
+    """Pick the active profile: --profile wins, then $C2_PROFILE, then the config's `profile` key."""
+    if cli_profile:
+        return cli_profile
+    if os.environ.get("C2_PROFILE"):
+        return os.environ["C2_PROFILE"]
+    if config is not None:
+        return config.get("profile")
+    return None
+
+
 def load_profile(profile_name: Optional[str] = None) -> Optional[dict]:
     """Load a C2 profile from config/profiles/<name>.yaml"""
     if profile_name is None:
@@ -67,12 +78,13 @@ def random_suffix(length: int = 8) -> str:
     return "".join(random.choices(string.ascii_lowercase + string.digits, k=length))
 
 
-def build_request_headers(profile: Optional[dict], request_type: str = "request") -> dict:
+def build_request_headers(profile: Optional[dict], request_type: str = "request", config=None) -> dict:
     """Build headers for a request type with rotation applied."""
     if not profile:
-        from config import load_config
-        cfg = load_config()
-        return {"User-Agent": cfg.http.user_agent}
+        if config is None:
+            from config import load_config
+            config = load_config()
+        return {"User-Agent": config.http.user_agent}
 
     http = profile.get("http", {})
     req_config = http.get(request_type, {})
@@ -89,17 +101,18 @@ def build_request_headers(profile: Optional[dict], request_type: str = "request"
     return headers
 
 
-def build_uri(profile: Optional[dict], request_type: str = "request", append: Optional[str] = None) -> str:
+def build_uri(profile: Optional[dict], request_type: str = "request", append: Optional[str] = None, config=None) -> str:
     """Build URI for a request type with optional random suffix and data append."""
     if not profile:
-        from config import load_config
-        cfg = load_config()
+        if config is None:
+            from config import load_config
+            config = load_config()
         path_map = {
-            "request": cfg.http.cmd_request_path,
-            "file_request": cfg.http.file_request_path,
-            "file_upload": cfg.http.file_upload_path,
-            "response": cfg.http.response_path,
-            "cwd_response": cfg.http.cwd_response_path,
+            "request": config.http.cmd_request_path,
+            "file_request": config.http.file_request_path,
+            "file_upload": config.http.file_upload_path,
+            "response": config.http.response_path,
+            "cwd_response": config.http.cwd_response_path,
         }
         uri = path_map.get(request_type, "/")
         if append is not None:
