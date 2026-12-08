@@ -310,6 +310,9 @@ def run_client(
             output = run_shell_command(command)
             post_output(output)
 
+        else:
+            post_output(f"Unknown client command: {command}\n")
+
         jittered_sleep(beacon.sleep_seconds, beacon.jitter_percent)
 
 
@@ -322,7 +325,13 @@ def _handle_socks_proxy(command, post_output):
         return
 
     if parts[2] == "start":
-        port = int(parts[3]) if len(parts) > 3 else 1080
+        try:
+            port = int(parts[3]) if len(parts) > 3 else 1080
+            if not 0 < port < 65536:
+                raise ValueError
+        except ValueError:
+            post_output("Port must be a number between 1 and 65535.\n")
+            return
         try:
             from c2.transport.socks_proxy import SOCKSProxy
             if _socks_proxy is None:
