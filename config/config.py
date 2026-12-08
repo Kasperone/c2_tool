@@ -5,9 +5,28 @@ import yaml
 DEFAULT_CONFIG_PATH = os.path.join(os.path.dirname(__file__), "default.yaml")
 DEFAULT_PORT = 8080
 
+# Sections every consumer treats as a mapping; anything else is a scalar (e.g. `profile`).
+MAPPING_SECTIONS = (
+    "network",
+    "encryption",
+    "http",
+    "beacon",
+    "server",
+    "logging",
+    "persistence",
+    "mtls",
+    "domain_fronting",
+    "payload",
+)
+
 
 class ConfigError(Exception):
-    """Raised when a config file is missing, unreadable, or invalid."""
+    """Raised when a config file is missing, unreadable, invalid, or incomplete."""
+
+
+class ConfigSectionError(ConfigError, AttributeError):
+    """A required config section/key is absent. Also an AttributeError so
+    getattr(cfg, name, default) and hasattr() keep working."""
 
 
 class Config:
@@ -21,7 +40,10 @@ class Config:
         try:
             val = data[name]
         except KeyError:
-            raise AttributeError(f"Config has no section '{name}'")
+            known = ", ".join(sorted(k for k in data if not k.startswith("_"))) or "none"
+            raise ConfigSectionError(
+                f"config is missing section '{name}' (present: {known})"
+            ) from None
         if isinstance(val, dict):
             return Config(val)
         return val
@@ -87,6 +109,14 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
     if not isinstance(data, dict):
         raise ConfigError(f"config file '{path}' must contain a YAML mapping")
 
+    for section in MAPPING_SECTIONS:
+        value = data.get(section)
+        if value is not None and not isinstance(value, dict):
+            raise ConfigError(
+                f"config file '{path}': section '{section}' must be a mapping, "
+                f"got {type(value).__name__}"
+            )
+
     return Config(data)
 
 
@@ -100,9 +130,13 @@ def ensure_config(config: str | os.PathLike | Config | None = None) -> Config:
 def get_port(cfg: Config, override: int | None = None) -> int:
     """Effective port: CLI override, then network.port, then DEFAULT_PORT."""
     if override is not None:
-        return override
-    port = cfg.get("network", {}).get("port", DEFAULT_PORT)
+        port = override
+    else:
+        port = cfg.get("network", {}).get("port", DEFAULT_PORT)
     try:
-        return int(port)
+        port = int(port)
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"network.port must be an integer, got {port!r}") from exc
+    if not 0 <= port <= 65535:
+        raise ConfigError(f"port must be between 0 and 65535, got {port}")
+    return port

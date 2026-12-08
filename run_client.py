@@ -28,6 +28,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--sleep", type=float, default=None, metavar="SECONDS",
                         help="beacon interval override (default: beacon.sleep_seconds)")
     args = parser.parse_args(argv)
+    if args.config is not None and args.config_path is not None and args.config != args.config_path:
+        parser.error("give the config path either positionally or with -c/--config, not both")
     if args.config is None:
         args.config = args.config_path
     return args

@@ -1,4 +1,5 @@
 """C2 team server: threaded HTTP listener plus operator console."""
+import sqlite3
 import sys
 import threading
 from os import makedirs, path
@@ -25,22 +26,29 @@ def run_server(
     """Bind the HTTP listener, serve requests in the background, run the console in the foreground."""
     cfg = ensure_config(config)
 
-    if not cfg.get("encryption", {}).get("key"):
-        raise ConfigError("config is missing encryption.key")
-
     network = cfg.get("network") or {}
     bind_address = host if host is not None else (network.get("bind_address") or "")
     listen_port = get_port(cfg, port)
 
+    if not cfg.get("encryption", {}).get("key"):
+        raise ConfigError("config is missing encryption.key")
+
     server_cfg = cfg.get("server") or {}
     storage = server_cfg.get("storage_dir") or "incoming"
     if not path.isdir(storage):
-        makedirs(storage, exist_ok=True)
+        try:
+            makedirs(storage, exist_ok=True)
+        except OSError as exc:
+            raise ConfigError(f"cannot create storage_dir '{storage}': {exc}") from exc
 
     log_cfg = cfg.get("logging") or {}
     activity_log = None
     if log_cfg.get("enabled"):
-        activity_log = ActivityLog(log_cfg.get("database") or "c2_activity.db")
+        db_path = log_cfg.get("database") or "c2_activity.db"
+        try:
+            activity_log = ActivityLog(db_path)
+        except (OSError, sqlite3.Error) as exc:
+            raise ConfigError(f"cannot open logging database '{db_path}': {exc}") from exc
 
     session_mgr = SessionManager(activity_log=activity_log)
 
@@ -95,19 +103,28 @@ def _operator_loop(cfg: Config, session_mgr: SessionManager, activity_log: Activ
     input_timeout = server_cfg.get("input_timeout")
     keep_alive = server_cfg.get("keep_alive_cmd")
     interactive = sys.stdin.isatty()
+    # inputimeout needs a selectable (TTY) stdin; a pipe or /dev/null raises OSError.
+    use_timeout = bool(input_timeout and inputimeout and interactive)
 
     while True:
         account = session_mgr.client_account or "operator"
         hostname = session_mgr.client_hostname or "server"
         prompt = f"{account}@{hostname}:{session_mgr.active_cwd}$ " if interactive else ""
 
-        if input_timeout and inputimeout:
+        if use_timeout:
             try:
                 command = inputimeout(prompt=prompt, timeout=input_timeout)
             except TimeoutOccurred:
                 command = keep_alive or ""
                 if not command:
                     continue
+            except EOFError:
+                print("\nstdin closed - serving headless, press Ctrl-C to stop.")
+                return True
+            except OSError:
+                # stdin is not selectable after all; fall back to blocking input().
+                use_timeout = False
+                continue
         else:
             try:
                 command = input(prompt)
