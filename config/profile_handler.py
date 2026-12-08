@@ -5,6 +5,8 @@ import string
 from urllib.parse import quote
 from typing import Optional
 
+from config.config import ConfigError
+
 
 def resolve_profile_name(cli_profile: Optional[str] = None, config=None) -> Optional[str]:
     """Pick the active profile: --profile wins, then $C2_PROFILE, then the config's `profile` key."""
@@ -29,10 +31,19 @@ def load_profile(profile_name: Optional[str] = None) -> Optional[dict]:
     profile_path = os.path.join(profile_dir, f"{profile_name}.yaml")
 
     if not os.path.exists(profile_path):
-        raise FileNotFoundError(f"Profile not found: {profile_path}")
+        available = []
+        if os.path.isdir(profile_dir):
+            available = sorted(f[:-5] for f in os.listdir(profile_dir) if f.endswith(".yaml"))
+        choices = ", ".join(available) if available else "none found"
+        raise ConfigError(
+            f"profile '{profile_name}' not found in {profile_dir} (available: {choices})"
+        )
 
-    with open(profile_path) as f:
-        return yaml.safe_load(f)
+    try:
+        with open(profile_path) as f:
+            return yaml.safe_load(f)
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"invalid YAML in profile '{profile_path}': {exc}") from exc
 
 
 def rotate_user_agent(profile: Optional[dict]) -> str:
