@@ -193,7 +193,7 @@ python3 run_server.py --port 8080
 ```
 C2 server listening on 0.0.0.0:8080
 Activity logging to c2_activity.db
-Operator console: 'sessions', 'use <id>', 'exit'; anything else is queued for the active implant.
+Operator console: type 'help' for commands; anything else is queued for the active implant.
 operator@server:~$
 ```
 

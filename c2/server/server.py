@@ -80,7 +80,7 @@ def run_server(
 
     serve_thread = threading.Thread(target=httpd.serve_forever, name="c2-http", daemon=True)
     serve_thread.start()
-    print("Operator console: 'sessions', 'use <id>', 'exit'; anything else is queued for the active implant.")
+    print("Operator console: type 'help' for commands; anything else is queued for the active implant.")
 
     try:
         if _operator_loop(cfg, session_mgr, activity_log):
