@@ -20,7 +20,7 @@
 > | Beacon jitter | ✅ ±jitter% sleep between polls |
 > | Activity logging | ✅ SQLite rows for sessions and commands |
 > | Operator console | ✅ `sessions` / `use <id>` / `exit`, headless and TTY |
-> | Plugin modules | ✅ 18 modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`, `persistence` is called directly) |
+> | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
 > | mTLS (`mtls.py`) | 🔶 **Helper code only** — builds SSL contexts, but nothing calls it; the `mtls:` config block is not read at runtime |
 > | WebSocket transport | 🔶 **Standalone module** — `run_websocket_client()` works, but `run_client.py` does not use it |
 > | Domain fronting | 🔶 **Config block only** — `domain_fronting:` is parsed and never acted on |
@@ -237,7 +237,7 @@ c2/
   server/          HTTP handler, session state, listener + operator console
   crypto/          Fernet cipher factory (create_cipher)
   logging/         SQLite activity log (sessions / commands / events)
-  modules/         18 plugin modules; 17 expose run(args) -> str
+  modules/         18 functional modules (17 expose run) + loader.py
   transport/       mTLS helpers, SOCKS5 proxy, WebSocket transport
 config/
   default.yaml     Runtime config: network, beacon, logging, profiles
