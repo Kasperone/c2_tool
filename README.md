@@ -19,7 +19,7 @@
 > | Malleable profiles | ✅ `--profile jquery_cdn` and `$C2_PROFILE`; URIs, header rotation |
 > | Beacon jitter | ✅ ±jitter% sleep between polls |
 > | Activity logging | ✅ SQLite rows for sessions and commands |
-> | Operator console | ✅ `sessions` / `use <id>` / `exit`, headless and TTY |
+> | Operator console | ✅ `sessions` / `use <id>` / `help` / `exit`, headless and TTY |
 > | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
 > | mTLS (`mtls.py`) | 🔶 **Helper code only** — builds SSL contexts, but nothing calls it; the `mtls:` config block is not read at runtime |
 > | WebSocket transport | 🔶 **Standalone module** — `run_websocket_client()` works, but `run_client.py` does not use it |
@@ -211,6 +211,7 @@ connected to http://127.0.0.1:8080 (polling every ~2.0s)
 ### 3. Drive it from the server console
 
 ```
+help                  # list the console commands
 sessions              # list implants; '*' marks the active one
 echo hello            # anything not a console command is queued as a shell command
 cd /tmp               # updates the operator prompt via the /title endpoint
