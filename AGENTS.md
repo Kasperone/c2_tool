@@ -126,8 +126,10 @@ Every client-side command is prefixed with `client`:
 | `<any other text>` | Shell command (no prefix) |
 
 Server-side commands (operator console):
-- `sessions` — list connected sessions
+- `sessions` — list connected sessions, with last-beacon age
 - `use <id>` — switch active session
+- `help` / `?` — show the console commands
+- `exit` / `quit` — stop the server (Ctrl-C also works; closing stdin serves headless)
 - Anything else is queued for the active session's next beacon
 
 ## Session Model
@@ -135,6 +137,7 @@ Server-side commands (operator console):
 `SessionManager` (c2/server/sessions.py) holds all state:
 - `sessions` dict: {session_id: client_string}
 - `pending_commands` dict: {session_id: command} — set by operator, dequeued on beacon
+- `last_seen` dict: {session_id: monotonic timestamp} — powers the `(last beacon Ns ago)` column
 - `active_session_id`, `active_cwd`, `client_account`, `client_hostname`
 
 The server no longer blocks on `input()` during an HTTP request. Commands are

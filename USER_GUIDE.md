@@ -231,8 +231,10 @@ These are typed directly at the server prompt:
 
 | Command        | Description                                      |
 |----------------|--------------------------------------------------|
-| `sessions`     | List all connected implants with their session IDs |
+| `sessions`     | List all connected implants with their session IDs and last-beacon age |
 | `use <id>`     | Switch to a specific implant session              |
+| `help` / `?`   | Show the available console commands               |
+| `exit` / `quit`| Stop the server (Ctrl-C also works)               |
 | Anything else  | Queued as a command for the active implant        |
 
 ---
@@ -720,6 +722,13 @@ http:
 
 ## 12. Mutual TLS (mTLS)
 
+> ⚠️ **Not wired up yet.** `c2/transport/mtls.py` can generate CAs/certs and build
+> `ssl.SSLContext` objects, and `config/default.yaml` has an `mtls:` block — but
+> `run_server.py` and `run_client.py` never read that block or call those helpers.
+> Setting `mtls.enabled: true` today changes nothing: traffic stays plain HTTP with
+> Fernet on the payload. This section documents the intended setup for when the
+> transport is connected.
+
 For encrypted transport with certificate pinning (the network traffic itself is
 TLS-encrypted, not just the payload data).
 
@@ -779,8 +788,8 @@ Both sides verify each other's certificate against the CA, preventing MITM attac
 ### "Connection refused" when implant tries to beacon
 
 - Check the server is running: `python run_server.py`
-- Check the port matches in config (default: 80)
-- Check firewall rules: `sudo ufw allow 80/tcp` or `iptables -L`
+- Check the port matches in config (default: 8080)
+- Check firewall rules: `sudo ufw allow 8080/tcp` or `iptables -L`
 - Check `c2_server` in config points to the correct IP
 
 ### Implant connects but commands show no output
@@ -818,10 +827,13 @@ Both sides verify each other's certificate against the CA, preventing MITM attac
 - Use `client socks start` on an implant that's on the internal network
 - Configure Proxychains or your tool to point to `<implant-ip>:1080`
 
-### Server shows no prompt / hangs
+### Server shows no prompt / seems to hang
 
-- If `input_timeout` is set and `keep_alive_cmd` is configured, the server auto-sends
-  the keep-alive command on timeout. If not, it continues the loop.
+- With stdin closed or redirected (`</dev/null`, a daemon, systemd), the server prints
+  `stdin closed - serving headless, press Ctrl-C to stop` and keeps serving. That is
+  expected: the HTTP listener runs on a background thread, so implants still work.
+- `input_timeout` only applies on an interactive TTY; `inputimeout` cannot select a
+  pipe, so it falls back to plain `input()`.
 - Try `Ctrl+C` to restart cleanly.
 
 ---
