@@ -134,7 +134,9 @@ def _operator_loop(cfg: Config, session_mgr: SessionManager, activity_log: Activ
                 print("  no sessions yet")
             for sid, client in session_mgr.sessions.items():
                 marker = " *" if sid == session_mgr.active_session_id else ""
-                print(f"  {sid}: {client}{marker}")
+                age = session_mgr.seconds_since_seen(sid)
+                idle = f"  (last beacon {age:.0f}s ago)" if age is not None else ""
+                print(f"  {sid}: {client}{marker}{idle}")
             continue
 
         if command.startswith("use "):
@@ -156,6 +158,12 @@ def _operator_loop(cfg: Config, session_mgr: SessionManager, activity_log: Activ
 
         session_mgr.queue_command(command)
         print(f"  queued for session {session_mgr.active_session_id}: {command}")
+        age = session_mgr.seconds_since_seen(session_mgr.active_session_id)
+        if age is None and session_mgr.sessions:
+            print("  note: the active session has never beaconed; use 'sessions' to pick a live one")
+        elif age is not None and age > 120:
+            print(f"  note: active session last beaconed {age:.0f}s ago; if the implant restarted,"
+                  " run 'sessions' and 'use <new id>'")
 
         if command.startswith("client kill"):
             session_mgr.client_account = ""

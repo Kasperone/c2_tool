@@ -1,4 +1,5 @@
 import threading
+import time
 from datetime import datetime, timezone
 
 
@@ -14,15 +15,19 @@ class SessionManager:
         self.activity_log = activity_log
         # Command queue: session_id -> command string (set by operator, consumed by beacon handler)
         self.pending_commands = {}
+        # Monotonic timestamp of the last beacon per session, used to flag dead implants
+        self.last_seen = {}
 
     def register_client(self, client_str: str) -> int:
         with self.lock:
             if client_str in self.sessions.values():
                 session_id = list(self.sessions.keys())[list(self.sessions.values()).index(client_str)]
+                self.last_seen[session_id] = time.monotonic()
                 self._sync_active_labels(session_id)
                 return session_id
             self.pwned_id += 1
             self.sessions[self.pwned_id] = client_str
+            self.last_seen[self.pwned_id] = time.monotonic()
             parts = client_str.split("@")
             account = parts[0] if len(parts) > 0 else ""
             hostname = parts[1] if len(parts) > 1 else ""
@@ -30,6 +35,10 @@ class SessionManager:
                 self.activity_log.log_session(self.pwned_id, client_str, hostname=hostname, account=account)
             self._sync_active_labels(self.pwned_id)
             return self.pwned_id
+
+    def seconds_since_seen(self, session_id: int) -> float | None:
+        seen = self.last_seen.get(session_id)
+        return None if seen is None else time.monotonic() - seen
 
     def _sync_active_labels(self, session_id: int) -> None:
         """Keep the console prompt showing the active implant."""
