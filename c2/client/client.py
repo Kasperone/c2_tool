@@ -60,6 +60,7 @@ def run_client(
           f"(id {client_id}). Press Ctrl-C to stop.", flush=True)
     connected = False
     warned_unreachable = False
+    warned_bad_key = False
 
     def build_headers(request_type="request"):
         """Build request headers with profile rotation applied."""
@@ -110,6 +111,13 @@ def run_client(
             if not connected:
                 connected = True
                 print(f"connected to {base_url} (polling every ~{beacon.sleep_seconds}s)", flush=True)
+            if resp.status_code == 400 and not warned_bad_key:
+                warned_bad_key = True
+                print(
+                    "server rejected the beacon (HTTP 400): it could not decrypt our "
+                    "identity - check that client and server use the same encryption.key.",
+                    flush=True,
+                )
             if resp.status_code == 404:
                 jittered_sleep(beacon.sleep_seconds, beacon.jitter_percent)
                 continue
