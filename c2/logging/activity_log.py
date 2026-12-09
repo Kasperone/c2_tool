@@ -68,16 +68,47 @@ class ActivityLog:
         )
         conn.commit()
 
-    def log_command(self, session_id: int, command: str, output: str = "", status: str = "success"):
+    def log_command(self, session_id: int, command: str, output: str = "", status: str = "success") -> int | None:
+        """Record a command. Returns the row id so output can be attached later."""
         if not self.enabled:
-            return
+            return None
         conn = self._get_conn()
         now = self._now()
-        conn.execute(
+        cur = conn.execute(
             "INSERT INTO commands (session_id, timestamp, command, output, status) VALUES (?, ?, ?, ?, ?)",
             (session_id, now, command, output, status),
         )
         conn.commit()
+        return cur.lastrowid
+
+    def attach_output(self, session_id: int, output: str, command_id: int | None = None) -> bool:
+        """Attach output to the command that produced it.
+
+        With `command_id`, updates that row. Without it, updates the most recent
+        command for the session that has no output yet — which is what the POST
+        handler can do without carrying an id over the wire. Returns False when
+        no matching row exists, so callers can fall back to a plain insert.
+        """
+        if not self.enabled:
+            return False
+        conn = self._get_conn()
+        if command_id is not None:
+            cur = conn.execute(
+                "UPDATE commands SET output = ? WHERE id = ?",
+                (output, command_id),
+            )
+        else:
+            # Commands dequeue FIFO, so the first output belongs to the oldest
+            # command still waiting for one.
+            cur = conn.execute(
+                "UPDATE commands SET output = ? WHERE id = ("
+                "  SELECT id FROM commands WHERE session_id = ? AND (output IS NULL OR output = '')"
+                "  ORDER BY id ASC LIMIT 1"
+                ")",
+                (output, session_id),
+            )
+        conn.commit()
+        return cur.rowcount > 0
 
     def log_event(self, event_type: str, detail: str = "", session_id: int = None):
         if not self.enabled:

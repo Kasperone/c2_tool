@@ -18,8 +18,10 @@
 > | File transfer | ✅ `client download` and `client upload` verified with distinct paths |
 > | Malleable profiles | ✅ `--profile jquery_cdn` and `$C2_PROFILE`; URIs, header rotation |
 > | Beacon jitter | ✅ ±jitter% sleep between polls |
-> | Activity logging | ✅ SQLite rows for sessions and commands |
+> | Activity logging | ✅ SQLite rows for sessions and commands; output attaches to the command that produced it |
+> | Command queue | ✅ FIFO per session, multiple commands queue in order (console shows queue depth) |
 > | Operator console | ✅ `sessions` / `use <id>` / `help` / `exit`, headless and TTY |
+> | Tests | ✅ 125 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
 > | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
 > | mTLS (`mtls.py`) | 🔶 **Helper code only** — builds SSL contexts, but nothing calls it; the `mtls:` config block is not read at runtime |
 > | WebSocket transport | 🔶 **Standalone module** — `run_websocket_client()` works, but `run_client.py` does not use it |
@@ -306,16 +308,22 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 ## 🛠 Development
 
 ```bash
-python3 -m py_compile $(git ls-files '*.py')   # syntax check
+pip install -e ".[dev]"                        # deps + pytest
+python -m pytest -q                            # 125 tests, ~4s
+python -m compileall -q c2 config payloads run_server.py run_client.py generate_payload.py
 python3 run_server.py --port 8080              # then point a client at it
 ```
+
+CI runs the tests on Python 3.10 and 3.12, then a loopback smoke test that asserts a
+session registers and a command round-trips. Read [CONTRIBUTING.md](CONTRIBUTING.md)
+before opening a PR.
 
 Conventions worth respecting, because the codebase depends on them:
 
 - **Stdlib only for the server.** No Flask/FastAPI; `http.server` is deliberate.
 - **No async in the core loop.** The implant is synchronous by design.
 - **All payloads go through the `cipher` object** from `c2/crypto/encryption.py`.
-- **Never commit keys.** `settings.py` and `default.yaml` hold placeholders.
+- **Never commit keys.** `default.yaml` holds the placeholder `"YOUR KEY"`.
 - **Sanitize upload filenames.** The handler uses `path.basename()` to block traversal.
 
 Read [`AGENTS.md`](AGENTS.md) for architecture decisions and the pitfalls list (Fernet
@@ -327,9 +335,11 @@ is built versus planned.
 
 - `mtls.py`, `websocket_client.py`, and the `domain_fronting` config block are reference
   code that the shipped server and client do not yet call.
-- No automated test suite; verification so far is manual loopback runs.
 - The operator console is line-at-a-time, so implant output can interleave with typing.
 - Each client start is a new session, so a restart needs `sessions` → `use <new id>`.
+- `--ps-shellcode` emits a download-and-run stager, not shellcode.
+- The legacy `c2_server.py` / `c2_client.py` pair still binds port 80 from `settings.py`
+  and needs root; it is superseded by the package.
 
 ---
 

@@ -1,0 +1,73 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "c2-tool"
+version = "0.1.0"
+description = "A build-it-yourself C2 framework in Python, for learning how command-and-control traffic looks on the wire."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Kasper Kosecki", email = "kosecki.kasper@gmail.com" }]
+keywords = ["c2", "command-and-control", "security", "education", "network"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Education",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+]
+
+# Versions are lower bounds, not pins: this is a teaching repo and the API surface
+# used is stable. Loosen or tighten here rather than in requirements.txt.
+dependencies = [
+    "cryptography>=41.0.0",
+    "requests>=2.28.0",
+    "PyYAML>=6.0",
+    "pyzipper>=0.3.6",
+]
+
+[project.optional-dependencies]
+console = ["inputimeout>=1.0.4"]
+multiop = ["aiohttp>=3.9"]
+websocket = ["websockets>=12.0"]
+keylogger = ["pynput>=1.7", "evdev>=1.6"]
+webcam = ["opencv-python>=4.8"]
+build = ["pyinstaller>=6.0"]
+dev = ["pytest>=8.0"]
+all = [
+    "inputimeout>=1.0.4",
+    "aiohttp>=3.9",
+    "websockets>=12.0",
+    "pynput>=1.7",
+    "evdev>=1.6",
+    "opencv-python>=4.8",
+    "pyinstaller>=6.0",
+]
+
+[project.scripts]
+c2-server = "run_server:main"
+c2-client = "run_client:main"
+c2-payload = "generate_payload:main"
+
+[project.urls]
+Repository = "https://github.com/Kasperone/c2_tool"
+
+[tool.setuptools]
+# Flat layout: the importable packages sit at the repo root.
+packages = ["c2", "c2.client", "c2.crypto", "c2.logging", "c2.modules", "c2.server", "c2.transport", "config", "payloads"]
+py-modules = ["run_server", "run_client", "generate_payload"]
+
+[tool.setuptools.package-data]
+config = ["default.yaml", "profiles/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-q"
+# The suite is fast and hermetic; no markers needed yet.
