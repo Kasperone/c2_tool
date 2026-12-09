@@ -1,6 +1,6 @@
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
-from urllib.parse import unquote_plus, urlparse, parse_qs
+from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 from os import path
 from c2.crypto.encryption import create_cipher
 from c2.server.sessions import SessionManager
@@ -64,13 +64,14 @@ class C2Handler(BaseHTTPRequestHandler):
                 remainder = self.path[len(base_uri):]
                 if remainder.startswith("?"):
                     remainder = remainder.split("&", 1)[-1] if "&" in remainder else ""
-                return remainder
+                return unquote(remainder)
             return self.path
         else:
-            # Static config: data is everything after the base URI
+            # Static config: data is everything after the base URI.
+            # The client percent-encodes the Fernet token, so decode before decrypting.
             if base_uri and self.path.startswith(base_uri):
-                return self.path[len(base_uri):]
-            return self.path
+                return unquote(self.path[len(base_uri):])
+            return unquote(self.path)
 
     def _match_path(self, uri_map_key: str) -> bool:
         """Check if the current request path matches a URI map key."""
@@ -89,6 +90,7 @@ class C2Handler(BaseHTTPRequestHandler):
             self._handle_file_request()
         else:
             print(f"{self.client_address[0]} accessed {self.path} via GET")
+            self._http_response(404)
 
     def _handle_cmd_request(self):
         raw_client = self._extract_data_from_path("request")
@@ -144,15 +146,16 @@ class C2Handler(BaseHTTPRequestHandler):
         self._init_uri_map()
 
         if self._match_path("response"):
-            data = self._handle_post_data()
+            data = self._handle_post_data("response")
             print(data)
             sid = self.session_mgr.active_session_id
             if self.activity_log:
                 self.activity_log.log_command(sid, "", output=data)
         elif self._match_path("cwd_response"):
-            self.session_mgr.active_cwd = self._handle_post_data()
+            self.session_mgr.active_cwd = self._handle_post_data("cwd_response")
         else:
             print(f"{self.client_address[0]} accessed {self.path} via POST")
+            self._http_response(404)
 
     def do_PUT(self):
         self._init_uri_map()
@@ -170,7 +173,7 @@ class C2Handler(BaseHTTPRequestHandler):
             # For file upload, extract filename from the path
             file_upload_uri = self.uri_map.get("file_upload", "")
             if self.path.startswith(file_upload_uri + "/"):
-                encrypted_filename = self.path[len(file_upload_uri) + 1:]
+                encrypted_filename = unquote(self.path[len(file_upload_uri) + 1:])
             else:
                 encrypted_filename = self._extract_data_from_path("file_upload")
 
@@ -194,10 +197,9 @@ class C2Handler(BaseHTTPRequestHandler):
             print(f"{incoming_file} has been written to server.")
         else:
             print(f"{self.client_address[0]} accessed {self.path} via PUT")
+            self._http_response(404)
 
-    def _handle_post_data(self) -> str:
-        from urllib.parse import unquote_plus
-
+    def _handle_post_data(self, request_type: str = "response") -> str:
         content_length = self.headers.get("Content-Length")
         if not content_length:
             print("Missing Content-Length in POST")
@@ -207,11 +209,11 @@ class C2Handler(BaseHTTPRequestHandler):
         content_length = int(content_length)
         client_data = self.rfile.read(content_length).decode()
 
-        # Use the profile's post_key if available, else fall back to config
+        # Use the profile's post_key for this request type if available, else the config default
         response_key = self.config.http.response_key
         if self.profile:
-            response_config = self.profile.get("http", {}).get("response", {})
-            response_key = response_config.get("post_key", response_key)
+            request_config = self.profile.get("http", {}).get(request_type, {})
+            response_key = request_config.get("post_key", response_key)
 
         client_data = client_data.replace(f"{response_key}=", "", 1)
         client_data = unquote_plus(client_data)

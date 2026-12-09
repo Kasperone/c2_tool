@@ -126,8 +126,10 @@ Every client-side command is prefixed with `client`:
 | `<any other text>` | Shell command (no prefix) |
 
 Server-side commands (operator console):
-- `sessions` — list connected sessions
+- `sessions` — list connected sessions, with last-beacon age
 - `use <id>` — switch active session
+- `help` / `?` — show the console commands
+- `exit` / `quit` — stop the server (Ctrl-C also works; closing stdin serves headless)
 - Anything else is queued for the active session's next beacon
 
 ## Session Model
@@ -135,6 +137,7 @@ Server-side commands (operator console):
 `SessionManager` (c2/server/sessions.py) holds all state:
 - `sessions` dict: {session_id: client_string}
 - `pending_commands` dict: {session_id: command} — set by operator, dequeued on beacon
+- `last_seen` dict: {session_id: monotonic timestamp} — powers the `(last beacon Ns ago)` column
 - `active_session_id`, `active_cwd`, `client_account`, `client_hostname`
 
 The server no longer blocks on `input()` during an HTTP request. Commands are
@@ -146,7 +149,7 @@ queued asynchronously and delivered when the implant next beacons in.
 
 ```yaml
 network:
-  port: 80
+  port: 8080
   bind_address: ""
   c2_server: "localhost"
 beacon:
@@ -187,7 +190,15 @@ Two loading paths:
 1. **ModuleLoader.load_module(name)** — imports from `c2/modules/<name>.py`
 2. **ModuleLoader.execute_from_source(source)** — runs Python source sent by server
 
-Built-in modules: portscan, credharvest, screenshot, keylogger, rportfwd, p2p_pivot, dns_tunnel, multi_op, persistence, loader
+Built-in modules (18, plus the loader): portscan, credharvest, screenshot, keylogger,
+rportfwd, p2p_pivot, dns_tunnel, multi_op, persistence, enum_local, browser_cookies,
+clipboard_monitor, host_discovery, privesc_detect, webcam_capture, ad_enum,
+scripting_api, activity_report
+
+`persistence` is the exception to the `run()` convention: it exposes
+`persist_cron` / `persist_systemd` / `persist_registry_run` /
+`persist_scheduled_task` and is driven by the `client persist` command rather than
+`client module`.
 
 ## Activity Logging
 
