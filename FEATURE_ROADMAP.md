@@ -1,166 +1,183 @@
-# C2 Tool — Feature Gap Analysis & Implementation Roadmap
+# C2 Tool — Feature Status & Roadmap
 
-> Generated from the C2 Frameworks Capability Report (2026).
-> This file maps what our c2_tool currently implements vs. what modern C2 frameworks offer.
+> Audited 2026-12-09 against `main` @ `3d5e1be`. Every status below was checked by
+> counting callers in the tree, not by reading intent. Symbols that exist but that
+> nothing calls are marked **library-only** — they are reference implementations you
+> can read, not features the shipped server or client drives.
 
-## Implementation Status: Phases 1–4 COMPLETE
+## Status key
 
-All HIGH and MEDIUM priority items in the phased plan below have been implemented.
-Remaining items are LOW priority (SaaS channels, kill date, working-hours, BOF) or
-require a compiled implant rewrite (in-memory evasion category C).
-
-## Current Implementation Status
-
-### What we HAVE:
-- **HTTP/HTTPS transport** — single channel, GET for commands, POST for responses, PUT for file uploads
-- **Fernet encryption** (AES-128-CBC) on all comms
-- **Shell command execution** — arbitrary commands via subprocess
-- **File operations** — upload (server→client), download (client→server)
-- **ZIP encrypt/decrypt** on client side (AES + LZMA)
-- **cd** — change working directory
-- **client kill / client sleep** — session lifecycle
-- **Multi-session** — basic session switching via dictionary
-- **Apache server impersonation** — Server-Version header spoofing
-- **Custom User-Agent** — browser-like header
-- **Static proxy support** — hardcoded proxy dict in settings
-- **Cross-platform client** — Windows/Linux/macOS detection
+| Mark | Meaning |
+|---|---|
+| ✅ **wired** | Reachable from `run_server.py` / `run_client.py` and exercised |
+| 🔶 **library-only** | Code exists and is self-consistent, but no caller in the live path |
+| ⬜ **absent** | Not implemented |
 
 ---
 
-## MISSING FEATURES (by category)
+## Phase 1 — Core ✅ WIRED
 
-### A. Communication & Transport
+| # | Feature | Where | Status |
+|---|---|---|---|
+| 1 | Beaconing with jitter | `c2/client/beacon.py` → `jittered_sleep()` | ✅ ±jitter% per poll |
+| 2 | Activity logging | `c2/logging/activity_log.py` → `ActivityLog` | ✅ SQLite, 3 tables |
+| 3 | Interactive PTY | `c2/client/pty_shell.py` → `PTYSession` | ✅ `client pty start` |
+| 4 | Persistence modules | `c2/modules/persistence.py` | ✅ via `client persist` — note it has no `run()`, it is not a loader plugin |
+| 5 | Payload generation | `payloads/generator.py` | ✅ PyInstaller exe/onefile/onedir + a PS **download-stager**. See caveat below |
 
-| Feature | Priority | Description |
-|---------|----------|-------------|
-| Beaconing with jitter | HIGH | Replace tight polling loop with configurable sleep + random jitter (e.g. sleep 60s ± 20%). This is the baseline for blending into normal traffic. |
-| mTLS / mutual TLS | HIGH | Per-implant certificates, certificate pinning. Currently using plain HTTP with Fernet on top — vulnerable to MITM if key is compromised. |
-| DNS tunneling | MEDIUM | TXT/A/AAAA record tunneling as alternative C2 channel. Bypasses HTTP-only egress filters. |
-| WebSocket transport | MEDIUM | Persistent bidirectional channel. Lower latency than HTTP polling, looks like normal web traffic. |
-| P2P / pivot links | MEDIUM | Implants chain via SMB named pipes or TCP so only one host egresses. Critical for segmented networks. |
-| Third-party channels | LOW | C2 over Slack, Telegram, Discord, GitHub Gists, cloud APIs. Bypasses network monitoring by using trusted SaaS traffic. |
-| Kill date | LOW | Implant self-terminates after a configured date. Operational hygiene. |
-| Working-hours restriction | LOW | Implant only beacons during business hours to blend with normal user activity. |
-| Domain fronting / redirectors | MEDIUM | Route callbacks through CDNs (CloudFront, Azure CDN) so real team server IP is never exposed. |
-
-### B. Traffic Shaping (Malleable C2 Profiles)
-
-| Feature | Priority | Description |
-|---------|----------|-------------|
-| Malleable C2 profiles | HIGH | Config-driven traffic shaping: custom URIs, headers, cookies, body shapes. Makes each deployment's traffic look like a different legitimate app (e.g., Amazon, jQuery CDN). |
-| Configurable URI patterns | HIGH | Randomized URI paths per callback instead of static `/book?isbn=`. Defeats URI-based detection. |
-| Header randomization | MEDIUM | Rotate User-Agent, Accept-Language, Referer per request. Current static header is fingerprintable. |
-| Data hiding in cookies/headers | MEDIUM | Hide C2 data in Cookie values or custom headers instead of URL params and POST bodies. |
-| Response body shaping | MEDIUM | Server responses mimic real pages (HTML, JSON) with data steganographically embedded. |
-
-### C. In-Memory Evasion
-
-| Feature | Priority | Description |
-|---------|----------|-------------|
-| Sleep obfuscation | HIGH | Encrypt implant memory while idle (Ekko/Foliage/Zilean techniques). Defeats memory scanning between callbacks. |
-| Stack spoofing | MEDIUM | Fake call stack during sleep so implant doesn't look like injected code. |
-| Direct/indirect syscalls | MEDIUM | Bypass userland API hooks from EDR. Requires native code (C/Rust), not pure Python. |
-| Reflective loading | MEDIUM | Never touch disk — position-independent code / shellcode loading. |
-| ETW/AMSI patching | WINDOWS | Blind Windows telemetry and script-scanning. Windows-specific. |
-| Process injection variants | MEDIUM | Early-bird, APC, thread hijack, callback-based injection. |
-
-> NOTE: Most in-memory evasion features require native code (C/C++/Rust). Our Python implant has fundamental limitations here. Consider a compiled implant (Go/Rust) as a future rewrite.
-
-### D. Extensibility
-
-| Feature | Priority | Description |
-|---------|----------|-------------|
-| Plugin/module system | HIGH | Drop-in Python modules for new capabilities without recompiling/redeploying core. Current codebase is monolithic. |
-| Dynamic module loading | HIGH | Server sends task modules to client at runtime. Client executes them without pre-installation. |
-| BOF support (Beacon Object Files) | LOW | Position-independent C programs running in-process. Requires compiled implant — not feasible with Python. |
-| Command aliasing / scripting API | MEDIUM | Operator-side scripting for automation (multi-step tasks, conditional logic, loops). Similar to Aggressor Script. |
-
-### E. Post-Exploitation Actions
-
-| Feature | Priority | Description |
-|---------|----------|-------------|
-| Interactive PTY | HIGH | Full interactive shell (tab completion, color, job control) instead of one-shot command execution. |
-| Screenshot capture | MEDIUM | Grab screen capture and upload to server. |
-| Keylogging | MEDIUM | Background keylogger with periodic exfiltration. |
-| Clipboard monitoring | LOW | Watch clipboard for passwords/tokens. |
-| Webcam/audio capture | LOW | Capture from camera/mic. |
-| Credential harvesting | MEDIUM | LSASS dump, SAM extraction, browser credential theft, keychain access. OS-specific implementations needed. |
-| Token manipulation | WINDOWS | Steal/use Windows access tokens, make_token, pass-the-hash. |
-| Privilege escalation | MEDIUM | Integrated privesc modules (kernel exploits, sudo misconfigs, SUID binaries). |
-| Port scanning | MEDIUM | Built-in TCP connect/SYN scan from the implant. Avoids needing nmap on target. |
-| Host discovery | MEDIUM | ARP scan, ping sweep of local subnet. |
-| Persistence modules | HIGH | Registry run keys, systemd services, cron jobs, launch agents, scheduled tasks. OS-specific. |
-| AD enumeration | LOW | SPN enumeration, BloodHound ingestor, LDAP queries. Windows/AD-specific. |
-
-### F. Lateral Movement & Pivoting
-
-| Feature | Priority | Description |
-|---------|----------|-------------|
-| SOCKS4/5 proxy | HIGH | Tunnel external tools (nmap, impacket, RDP) through implant into internal network. Critical for pivoting. |
-| Reverse port forwarding | MEDIUM | Expose internal service back to operator via the implant. |
-| Remote execution | MEDIUM | PsExec-style, WMI, WinRM, DCOM, SSH for lateral movement. |
-| Spawn remote sessions | MEDIUM | Deploy implant to adjacent host via SSH/WMI/WinRM and establish new session. |
-
-### G. Operations & Collaboration
-
-| Feature | Priority | Description |
-|---------|----------|-------------|
-| Multi-operator support | MEDIUM | Multiple operators on same team server with shared session state and per-operator attribution. |
-| Activity logging | HIGH | Complete log of all commands, outputs, timestamps, operator attribution. Exportable for engagement reports. |
-| Payload generators | HIGH | Generate implant as EXE, DLL, service-EXE, shellcode, PowerShell one-liner, MSBuild XML, HTA. Currently only raw Python script. |
-| Engagement reporting | LOW | Auto-generate PDF/HTML reports from activity logs for red team deliverables. |
-| Replay / event timeline | LOW | Reconstruct engagement timeline from logs. |
-| Operator authentication | MEDIUM | Team server requires login. Currently anyone with network access can interact. |
+**Caveat on #5:** `--ps-shellcode` produces `Invoke-WebRequest` + `Start-Process` — a
+downloader that fetches and runs an EXE. It is **not** shellcode injection. The flag
+name is misleading; either rename it to `--ps-stager` or implement actual shellcode.
 
 ---
 
-## Implementation Priority Order
+## Phase 2 — Traffic shaping
 
-Based on operational impact and feasibility with our Python codebase:
-
-### Phase 1 — Core Hardening ✅ DONE
-1. **Beaconing with jitter** — `c2/client/beacon.py` — `jittered_sleep()` with configurable base ± percentage
-2. **Activity logging** — `c2/logging/activity_log.py` — SQLite backend (sessions, commands, events tables)
-3. **Interactive PTY** — `c2/client/pty_shell.py` — `PTYSession` with `pty.fork()`, persistent shell state
-4. **Persistence modules** — `c2/modules/persistence.py` — cron, systemd, registry Run, scheduled tasks
-5. **Payload generators** — `generate_payload.py` + `payloads/generator.py` — PyInstaller EXE/onefile/onedir + PS stager
-
-### Phase 2 — Traffic Evasion ✅ DONE
-6. **Malleable C2 profiles** — `config/profiles/*.yaml` + `config/profile_handler.py` — URI patterns, header rotation, data hiding config
-7. **URI/header randomization** — `profile_handler.py` — `build_uri()` with random suffix, `build_request_headers()` with UA/lang/referer rotation
-8. **mTLS** — `c2/transport/mtls.py` — CA/cert generation via openssl, SSL contexts, SHA-256 cert pinning
-9. **WebSocket transport** — `c2/transport/websocket_client.py` — async WebSocket client/server with encrypted bidirectional channel
-10. **SOCKS proxy** — `c2/transport/socks_proxy.py` — SOCKS5 listener on implant, bidirectional relay to operator tools
-
-### Phase 3 — Post-Ex Expansion ✅ DONE
-11. **Plugin/module system** — `c2/modules/loader.py` — `ModuleLoader` with dynamic import, `execute_from_source()`, `list_modules()`
-12. **Port scanning** — `c2/modules/portscan.py` — threaded TCP connect scan, port ranges, "common" preset
-13. **Credential harvesting** — `c2/modules/credharvest.py` — Chrome/Edge Login Data, SSH keys, WiFi creds, shell history
-14. **Screenshot/keylog** — `c2/modules/screenshot.py` (scrot/screencapture/GDI) + `c2/modules/keylogger.py` (GAK/evdev/pynput)
-15. **Reverse port forwarding** — `c2/modules/rportfwd.py` — `ReverseForward` + `TunnelPair` for bidirectional relay
-
-### Phase 4 — Advanced / Architecture ✅ DONE
-16. **P2P / pivot links** — `c2/modules/p2p_pivot.py` — `PivotNode` for TCP chaining, pivot and leaf roles
-17. **Multi-operator** — `c2/modules/multi_op.py` — `AsyncC2Server` (aiohttp) + `OperatorAuth` (SQLite token auth)
-18. **DNS tunneling** — `c2/modules/dns_tunnel.py` — `DNSTunnelServer` + `DNSTunnelClient` via TXT records
-19. **Compiled implant** (Go/Rust) — ❌ NOT DONE (requires separate project — Python implant limitation)
-20. **Domain fronting** — `config/default.yaml` `domain_fronting` section — CDN host/real host/host header config
+| # | Feature | Status | Reality |
+|---|---|---|---|
+| 6 | Malleable C2 profiles | ✅ wired | `config/profiles/*.yaml`, `build_uri()` |
+| 7 | URI + header randomization | ✅ wired | random suffix, UA/lang/referer rotation |
+| 8 | **mTLS** | 🔶 **library-only** | `c2/transport/mtls.py` builds CAs and `SSLContext`s; `create_server_ssl_context` has **0 callers**. Client base URL is `http://`. Config `mtls:` never read |
+| 9 | **WebSocket transport** | 🔶 **library-only** | `run_websocket_client()` has **0 callers**; the beacon never selects it |
+| 10 | SOCKS5 proxy | ✅ wired | `client socks start` → `SOCKSProxy` |
+| 11 | Data hiding in cookies/headers | ⬜ **absent** | `hide_in_headers` / `hide_in_cookies` are YAML keys with **0 Python reads** |
+| 12 | Response body shaping | ⬜ **absent** | no code |
+| 13 | **Domain fronting** | ⬜ **absent** | `cdn_host` / `real_host` / `host_header` appear in no Python file |
 
 ---
 
-## Architecture Notes
+## Phase 3 — Post-exploitation ✅ WIRED
 
-### Current architecture limitations:
-- **Singleton server pattern** — `c2_server.py` uses global state, not scalable to multi-operator
-- **Synchronous HTTP** — request/response blocking, no async/concurrent operations
-- **Python-only implant** — limits in-memory evasion, payload types, and stealth
-- **Hardcoded config** — `settings.py` requires edit per deployment, no runtime config
-- **No authentication** — no operator auth, no implant verification
+All dispatched from `c2/client/client.py` and reachable from the operator console:
 
-### Recommended architectural changes:
-- Migrate server to async framework (FastAPI/uvicorn or aiohttp)
-- Add SQLite/PostgreSQL backend for session state and logging
-- Introduce config file format (YAML/TOML) loaded at runtime
-- Separate transport layer from command logic (abstract channel interface)
-- Add operator authentication (token-based or password)
-- Consider Go/Rust for a next-gen compiled implant with full EDR evasion
+| Module | Command | Notes |
+|---|---|---|
+| `portscan` | `client scan` | threaded TCP connect |
+| `screenshot` | `client screenshot` | GDI / screencapture / scrot |
+| `keylogger` | `client keylog` | Linux needs root or `input` group |
+| `credharvest` | `client credharvest` | Chrome passwords come back **still encrypted** |
+| `rportfwd` | `client rportfwd` | reverse port forward |
+| `enum_local` | `client enum` | |
+| `browser_cookies` | `client cookies` | does implement DPAPI for cookies |
+| `clipboard_monitor` | `client clipboard` | |
+| `host_discovery` | `client host_discovery` | |
+| `privesc_detect` | `client privesc` | |
+| `webcam_capture` | `client webcam` | needs `opencv`, not in requirements |
+| `ad_enum` | `client ad_enum` | |
+| `scripting_api` | `client alias` / `client exec` | |
+| `activity_report` | `client report` | limited: see the logging gap below |
+
+All 17 expose `run(args) -> str` and are reached through `ModuleLoader.execute()`.
+
+---
+
+## Phase 4 — Advanced / architecture
+
+| # | Feature | Status | Reality |
+|---|---|---|---|
+| 14 | P2P / pivot links | ✅ wired | `client p2p` → module owns its own sockets, separate from the beacon |
+| 15 | Multi-operator | 🔶 **partial** | `multi_op.py` runs its own aiohttp server with `OperatorAuth` SQLite. It does **not** share `SessionManager`, so it is a second, separate server — not multi-operator on the real one |
+| 16 | DNS tunnelling | ✅ wired | `client dns` → own listener inside the module, separate from the beacon |
+| 17 | **Dynamic module loading** (server → client) | 🔶 **library-only** | `execute_from_source()` exists with **0 callers**. The client loads modules from disk only |
+| 18 | Operator authentication | 🔶 **library-only** | `OperatorAuth` exists in `multi_op` only; the real server has none |
+| 19 | Compiled implant (Go/Rust) | ⬜ absent | out of scope for this tree |
+| 20 | Kill date | ⬜ **absent** | no code |
+| 21 | Working-hours restriction | ⬜ **absent** | no code |
+| 22 | SaaS channels (Slack/Telegram/Discord/Gists) | ⬜ **absent** | no code |
+| 23 | BOF support | ⬜ absent | needs a compiled implant |
+| 24 | Remote execution (PsExec/WMI/WinRM/DCOM) | ⬜ **absent** | `wmic` appears only as an *enumeration* call in `ad_enum` / `enum_local` |
+| 25 | Token manipulation / pass-the-hash | ⬜ **absent** | no code |
+| 26 | In-memory evasion (sleep obfuscation, syscalls, AMSI/ETW) | ⬜ absent | requires native code; pure Python cannot do it |
+
+---
+
+## Fixed on this branch
+
+1. ~~**One command per session, silently.**~~ **Fixed.** `pending_commands` now holds
+   a FIFO list under the session lock; `queue_command()` returns the resulting depth and
+   the console shows `(queue depth N)` when more than one is waiting. Verified live:
+   three commands queued back-to-back are all delivered, in order.
+2. ~~**Commands and results are unlinked.**~~ **Fixed.** `ActivityLog.log_command()`
+   returns its row id and `attach_output()` updates that row, so one command produces
+   one row with its output. Verified live: `echo linked-test` → a single row
+   `command='echo linked-test' output='linked-test\n'`. The wire format is unchanged —
+   the POST carries no id, so the log matches the oldest unanswered command for the
+   session, which is correct because commands dequeue FIFO.
+
+## Known defects still open
+
+1. **`--ps-shellcode` is a stager, not shellcode** (see Phase 1, #5).
+2. **Mismatched keys look like a hang.** Mitigated: the client warns on HTTP 400.
+3. **Each client start is a new session** (`user@host@epoch`). After a restart the dead
+   id stays active; the console shows last-beacon age and warns after 120 s, but there
+   is no auto-switch or prune.
+4. **`activity_report` still under-reports.** It can now pair output with commands, but
+   `cd` responses go to `/title` and are not stored as commands at all.
+
+---
+
+## Next, in order
+
+Done on `cursor/dev-scaffolding-493e` (see "Development scaffolding" below):
+test suite, `pyproject.toml`, the queue fix, result linking, `LICENSE`,
+`CONTRIBUTING.md`, and the `FEATURE_ROADMAP.md` / `.cursorrules` rewrite.
+
+Still open, in priority order:
+
+1. **Decide on the library-only transports** — either wire mTLS/WebSocket behind a
+   `transport:` key that both sides read, or delete them and the dead YAML. Half-wired
+   is the worst state for a teaching repo, and `mtls.py` is the biggest piece of code
+   here that nothing calls.
+2. **Retire the legacy pair** — `c2_server.py` / `c2_client.py` / `settings.py` bind
+   port 80 and read a second config source. Archive them under `legacy/` or delete.
+   This is also what makes the `.cursorrules` rewrite stick.
+3. **Store `cd` results** — `/title` posts are not logged as commands, so
+   `activity_report` under-reports directory changes.
+4. **Session lifecycle** — offer `kill`/prune for dead sessions and an option to
+   auto-switch to the newest implant on registration.
+5. **Rename `--ps-shellcode`** to `--ps-stager`, or implement real shellcode. The
+   current flag emits `Invoke-WebRequest` + `Start-Process`.
+
+Do not start new modules or channels until 1 and 2 land; the tree already has 18
+modules and the gaps are in the core.
+
+## Development scaffolding
+
+Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
+
+| Thing | State |
+|---|---|
+| `tests/` | 125 tests, ~4 s, hermetic (no network, no root) |
+| CI | `.github/workflows/tests.yml` — pytest on 3.10 and 3.12, `compileall`, plus a loopback smoke test that asserts a session registers and a command round-trips |
+| Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]`; console scripts `c2-server`, `c2-client`, `c2-payload` |
+| Licence | `LICENSE` — MIT |
+| Contributor guide | `CONTRIBUTING.md` — setup, test commands, conventions, commit-identity rule |
+| Roadmap | this file, rewritten with verified wired/library-only/absent status |
+| Agent rules | `.cursorrules` rewritten — it previously described only the legacy single-file design and told agents `settings.py` was the config source |
+
+Run it:
+
+```bash
+pip install -e ".[dev]"
+python -m pytest -q
+```
+
+The smoke job matters as much as the unit tests: neither the entry-point crash nor the
+percent-encoded-token bug showed up in unit tests alone.
+
+---
+
+## Architecture notes
+
+The package (`c2/`, `config/`, `run_*.py`) is the supported design: threaded stdlib
+server, YAML config with `--config` / `$C2_CONFIG` precedence, queued commands so the
+handler never blocks on `input()`, SQLite logging, and a plugin directory.
+
+Limits worth knowing before designing around them:
+
+- **Python-only implant** — no in-memory evasion, no BOFs, no true shellcode.
+- **HTTP polling only in the live path** — mTLS, WebSocket and domain fronting are
+  reference code.
+- **In-process session state** — restarting the server loses sessions and every pending
+  command; only the activity DB survives.
+- **No operator authentication** on the real server.

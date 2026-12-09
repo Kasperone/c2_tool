@@ -136,7 +136,9 @@ Server-side commands (operator console):
 
 `SessionManager` (c2/server/sessions.py) holds all state:
 - `sessions` dict: {session_id: client_string}
-- `pending_commands` dict: {session_id: command} — set by operator, dequeued on beacon
+- `pending_commands` dict: {session_id: [command, ...]} — FIFO list, appended by the
+  operator and popped on each beacon. Guarded by `self.lock`; `queue_command()` returns
+  the depth so the console can report it
 - `last_seen` dict: {session_id: monotonic timestamp} — powers the `(last beacon Ns ago)` column
 - `active_session_id`, `active_cwd`, `client_account`, `client_hostname`
 
@@ -205,7 +207,10 @@ scripting_api, activity_report
 `c2/logging/activity_log.py` — SQLite backend with three tables:
 
 - `sessions` — session_id, client_name, hostname, account, first_seen, last_seen
-- `commands` — session_id, timestamp, command, output, status
+- `commands` — session_id, timestamp, command, output, status. One row per command:
+  `log_command()` returns its row id and `attach_output()` fills in the output on that
+  same row (matching the oldest unanswered command for the session, since commands
+  dequeue FIFO and the wire format carries no id)
 - `events` — session_id, timestamp, event_type, detail
 
 Thread-safe via `threading.local()` connection per thread.

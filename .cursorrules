@@ -1,43 +1,86 @@
 # Project Rules
 
-You are working on an HTTP-based C2 (Command and Control) framework for authorized penetration testing and educational use.
+HTTP-based C2 (Command and Control) framework for authorized penetration testing and
+educational use only.
+
+> **The package under `c2/` is the supported codebase.** `c2_server.py`, `c2_client.py`,
+> `settings.py` and root `encryption.py` are the original single-file version, kept for
+> reference. Do not add features to them, and do not read config from `settings.py` in
+> new code.
 
 ## Stack
-- Python 3.10+ (uses union type syntax: `int | str`)
-- stdlib HTTP server (`http.server`, `socketserver.ThreadingMixIn`)
-- `requests` library for client HTTP
-- `cryptography` (Fernet / AES-128-CBC) for all communications encryption
-- `pyzipper` (AES-Zip + LZMA) for file-level encryption
+- Python 3.10+ (`int | str` unions are used throughout)
+- stdlib HTTP server (`http.server` + `socketserver.ThreadingMixIn`) — no web framework
+- `requests` for client HTTP
+- `cryptography` (Fernet / AES-128-CBC + HMAC) for all communications encryption
+- `pyzipper` (AES-Zip + LZMA) for client-side file encryption
+- `PyYAML` for config
+- Optional, not in `requirements.txt`: `inputimeout` (console timeout), `aiohttp`
+  (`multi_op`), `websockets` (WebSocket transport), `pyinstaller` (payload build),
+  `pynput`/`evdev` (keylogger), `opencv` (webcam)
 
-## Architecture
-- `settings.py` — single source of all config; imported by both server and client
-- `encryption.py` — thin wrapper that creates a Fernet `cipher` object from `KEY`
-- `c2_server.py` — threaded HTTP server, session management, command dispatch
-- `c2_client.py` — polling loop implant, command execution, file transfer
+## Architecture — where things live
+
+- `config/default.yaml` — **the runtime config**: network, encryption, http paths,
+  beacon, server, logging, persistence, mtls, domain_fronting, profile, payload
+- `config/config.py` — `Config` accessor, `load_config()`, `ConfigError`, `get_port()`.
+  Resolution: `--config` / positional → `$C2_CONFIG` → `./config.yaml` → `default.yaml`
+- `config/profile_handler.py` — `build_uri()`, `build_request_headers()`, profile load
+- `c2/server/handler.py` — `C2Handler` route matching, `ThreadedHTTPServer`
+- `c2/server/sessions.py` — `SessionManager`: sessions, command queue, last-beacon times
+- `c2/server/server.py` — `run_server()`: bind, `serve_forever` on a thread, operator console
+- `c2/client/client.py` — `run_client()`: beacon loop, command dispatch
+- `c2/client/beacon.py` — `jittered_sleep()`
+- `c2/client/commands.py` — `run_shell_command()`, `change_directory()`
+- `c2/client/pty_shell.py` — `PTYSession` via `pty.fork()`
+- `c2/crypto/encryption.py` — `create_cipher()` / `pad_key()`
+- `c2/logging/activity_log.py` — `ActivityLog`, SQLite (`sessions`, `commands`, `events`)
+- `c2/modules/` — 18 modules. 17 expose `run(args) -> str`; `persistence.py` is called
+  by `client persist` instead; `loader.py` is the importer
+- `c2/transport/` — `mtls.py`, `socks_proxy.py`, `websocket_client.py`
+- `run_server.py`, `run_client.py`, `generate_payload.py` — CLI entry points (argparse)
 
 ## Coding Conventions
-- No external frameworks (Flask, FastAPI, etc.) — stdlib only for the server
-- All HTTP paths disguised as legitimate web traffic (`/book?isbn=`, `/author?name=`, etc.)
-- Fernet key MUST be <=32 characters; `pad_key()` pads to 32 with `P` before base64 encoding
-- Server overrides `log_request()` to suppress HTTP access logs (stealth requirement)
-- File uploads sanitized with `path.basename()` on server to prevent path traversal
-- Client auto-reconnects on failure using `DELAY` sleep loop — never crash on network error
-- Use `try/except` around all network and I/O operations — post errors back to server rather than crashing silently
+- No external frameworks for the server (Flask, Django, FastAPI) — stdlib is intentional
+- No async in the beacon loop or server core; the implant is synchronous by design
+  (`multi_op` and the WebSocket transport are the only async code)
+- All payloads go through the `cipher` object from `c2/crypto/encryption.py` — never raw
+  encryption calls
+- HTTP paths are disguised as ordinary web traffic (`/book?isbn=`, `/inventory`, …) and
+  are overridden by profiles; changing the scheme means updating `default.yaml`, the
+  profile YAMLs, and the handler routing together
+- Uploads are sanitized with `path.basename()` to block path traversal
+- The handler overrides `log_request()` to suppress access logs (stealth requirement)
+- Wrap network and I/O in `try/except` and post the error back rather than crashing —
+  the client must never die on a network error
+- Type annotations throughout; keep new code Pyright-friendly
 
 ## Security Rules
-- NEVER commit real encryption keys — `settings.py` uses placeholder values
-- NEVER log encrypted payloads in plaintext
-- ALWAYS use the `cipher` object from `encryption.py` — never raw encryption calls
-- File transfers go through encrypt-then-send, decrypt-on-receive pattern exclusively
-- `incoming/` directory holds uploaded files from clients — never commit it
+- **Never commit real keys.** `default.yaml` holds the placeholder `"YOUR KEY"`; use a
+  real key only for a local test, and never commit it
+- Never log encrypted payloads in plaintext
+- `incoming/`, `c2_activity.db`, `operators.db`, `*.crt`, `*.key` — never commit
+- **Commit identity:** never commit as `agent@cursor.com` or `cursoragent@cursor.com`.
+  Both are shared addresses claimed by unrelated GitHub accounts, so commits render as
+  a stranger's contributions. The repo identity is already set to the maintainer; see
+  `AGENTS.md` → Commit Identity for the detail
 
 ## Testing
-- Test server locally with `C2_SERVER = "localhost"` and `PORT = 80` (or non-privileged port)
-- Use non-privileged port (e.g., 8080) when testing without root
-- Both server and client can run on the same machine for development
+- No test suite exists yet; verify by running the thing. Locally:
+  `python3 run_server.py --port 8080` then
+  `python3 run_client.py --host 127.0.0.1 --port 8080 --sleep 1`
+- Default port is 8080 — non-privileged, so no root needed. Both sides can run on one
+  machine
+- Client and server must share the same `encryption.key` and the same `--profile`;
+  a mismatch shows as HTTP 400 and a "server rejected the beacon" warning
+- Verify code changes with `python3 -m py_compile $(git ls-files '*.py')`
+- Do not commit runtime artifacts: `c2_activity.db`, `incoming/`, `__pycache__/`
 
 ## Do Not
-- Add web frameworks (Flask, Django, FastAPI) — the stdlib HTTP handler is intentional for minimal footprint
-- Change the HTTP path scheme without updating BOTH settings.py and the handler routing logic
-- Add async/await — the codebase is synchronous by design
-- Modify encryption.py unless absolutely necessary — it's a critical security component
+- Add web frameworks to the server
+- Change the wire protocol or the Fernet payload format without a coordinated change on
+  both sides
+- Modify `c2/crypto/encryption.py` except to fix a real defect — it is the security core
+- Add features to the legacy root-level scripts
+- Treat the `mtls:`, `domain_fronting:` or profile `data:` YAML blocks as working
+  features — nothing reads them at runtime yet
