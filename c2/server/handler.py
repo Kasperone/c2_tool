@@ -150,7 +150,11 @@ class C2Handler(BaseHTTPRequestHandler):
             print(data)
             sid = self.session_mgr.active_session_id
             if self.activity_log:
-                self.activity_log.log_command(sid, "", output=data)
+                # Attach to the command that produced it. The wire protocol carries
+                # no id, so the log matches the most recent output-less command for
+                # this session; a spontaneous POST falls back to its own row.
+                if not self.activity_log.attach_output(sid, data):
+                    self.activity_log.log_command(sid, "", output=data)
         elif self._match_path("cwd_response"):
             self.session_mgr.active_cwd = self._handle_post_data("cwd_response")
         else:

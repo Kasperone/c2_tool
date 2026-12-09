@@ -173,8 +173,9 @@ def _operator_loop(cfg: Config, session_mgr: SessionManager, activity_log: Activ
                 print("Usage: use <session_id>")
             continue
 
-        session_mgr.queue_command(command)
-        print(f"  queued for session {session_mgr.active_session_id}: {command}")
+        depth = session_mgr.queue_command(command)
+        suffix = f" (queue depth {depth})" if depth > 1 else ""
+        print(f"  queued for session {session_mgr.active_session_id}: {command}{suffix}")
         age = session_mgr.seconds_since_seen(session_mgr.active_session_id)
         if age is None and session_mgr.sessions:
             print("  note: the active session has never beaconed; use 'sessions' to pick a live one")

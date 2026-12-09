@@ -13,7 +13,7 @@ class SessionManager:
         self.client_hostname = ""
         self.lock = threading.Lock()
         self.activity_log = activity_log
-        # Command queue: session_id -> command string (set by operator, consumed by beacon handler)
+        # Command queue: session_id -> [command, ...], FIFO, guarded by self.lock
         self.pending_commands = {}
         # Monotonic timestamp of the last beacon per session, used to flag dead implants
         self.last_seen = {}
@@ -53,14 +53,32 @@ class SessionManager:
         hostname = parts[1] if len(parts) > 1 else ""
         return account, hostname
 
-    def queue_command(self, command: str, session_id: int = None):
+    def queue_command(self, command: str, session_id: int = None) -> int:
+        """Append a command for a session. Returns the resulting queue depth."""
         sid = session_id or self.active_session_id
-        self.pending_commands[sid] = command
+        with self.lock:
+            queue = self.pending_commands.setdefault(sid, [])
+            queue.append(command)
+            return len(queue)
 
     def dequeue_command(self, session_id: int = None) -> str | None:
+        """Pop the oldest queued command, or None when the session has no work."""
         sid = session_id or self.active_session_id
-        return self.pending_commands.pop(sid, None)
+        with self.lock:
+            queue = self.pending_commands.get(sid)
+            if not queue:
+                return None
+            command = queue.pop(0)
+            if not queue:
+                del self.pending_commands[sid]
+            return command
 
     def has_pending(self, session_id: int = None) -> bool:
         sid = session_id or self.active_session_id
-        return sid in self.pending_commands
+        with self.lock:
+            return bool(self.pending_commands.get(sid))
+
+    def pending_count(self, session_id: int = None) -> int:
+        sid = session_id or self.active_session_id
+        with self.lock:
+            return len(self.pending_commands.get(sid, ()))
