@@ -246,3 +246,27 @@ Thread-safe via `threading.local()` connection per thread.
 - `c2_activity.db` — contains all captured outputs — gitignore it
 - `operators.db` — contains operator tokens — gitignore it
 - Certificate files (`*.crt`, `*.key`) — gitignore all
+
+## Commit Identity
+
+**Never commit as `agent@cursor.com` or `cursoragent@cursor.com`.** Both are shared
+Cursor agent addresses that have been claimed by unrelated GitHub accounts
+(`mnaumanofficial13-svg` and `cursoragent`). Commits carrying them render as that
+stranger's contributions — including the `Co-authored-by` trailer GitHub appends when
+squashing a PR, which put another account's name on this repo's headline commit on
+2026-12-09 and had to be rewritten.
+
+Use the repository's configured identity instead, which is already set to the
+maintainer:
+
+```bash
+git config user.name "Kasper Kosecki"
+git config user.email "kosecki.kasper@gmail.com"
+```
+
+The agent's co-author hook appends the same person as a `Co-authored-by` trailer, so
+nothing is lost by not setting a bot identity.
+
+`.mailmap` does **not** solve this: GitHub ignores it for the contributor list and the
+commit-UI co-author rendering. The commit identity is the only thing that matters.
+
