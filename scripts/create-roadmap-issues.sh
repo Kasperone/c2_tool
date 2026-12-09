@@ -457,7 +457,4 @@ project permission).
        Backlog   — cd logging, session lifecycle, operator auth,
                    lockfile, multi_op state
   6. Enable the built-in workflows: item closed → Done; PR merged → Done.
-
-Then delete the two probe issues left by the agent:
-  gh issue close 33 34 --reason "not planned"   # or delete them in the UI
 NEXT
