@@ -38,7 +38,11 @@ def scan_ports(host: str, ports: list[int], timeout: float = 2.0, max_threads: i
 def parse_port_spec(spec: str) -> list[int]:
     """Parse port specification string into a list of port numbers.
     Supports: single (80), range (1-1024), comma-separated (22,80,443),
-    and common (common)."""
+    and common (common).
+
+    Raises ValueError for anything unparseable or out of range, so `run()` can
+    answer with a usage line instead of dying mid-scan.
+    """
     if spec.strip().lower() == "common":
         return [20, 21, 22, 23, 25, 53, 80, 110, 111, 135, 139, 143, 443,
                 445, 993, 995, 1723, 3306, 3389, 5900, 8080, 8443]
@@ -46,11 +50,26 @@ def parse_port_spec(spec: str) -> list[int]:
     ports = []
     for part in spec.split(","):
         part = part.strip()
+        if not part:
+            raise ValueError(f"empty port in spec {spec!r}")
         if "-" in part:
-            start, end = part.split("-", 1)
-            ports.extend(range(int(start.strip()), int(end.strip()) + 1))
+            start_s, _, end_s = part.partition("-")
+            try:
+                start, end = int(start_s.strip()), int(end_s.strip())
+            except ValueError:
+                raise ValueError(f"not a port range: {part!r}") from None
+            if start > end:
+                raise ValueError(f"range starts after it ends: {part!r}")
+            candidate = range(start, end + 1)
         else:
-            ports.append(int(part))
+            try:
+                candidate = [int(part)]
+            except ValueError:
+                raise ValueError(f"not a port number: {part!r}") from None
+        for port in candidate:
+            if not 0 <= port <= 65535:
+                raise ValueError(f"port out of range 0-65535: {port}")
+            ports.append(port)
     return sorted(set(ports))
 
 
@@ -66,9 +85,17 @@ def run(args: list[str]) -> str:
 
     host = args[0]
     port_spec = args[1] if len(args) > 1 else "common"
-    timeout = float(args[2]) if len(args) > 2 else 2.0
+    try:
+        timeout = float(args[2]) if len(args) > 2 else 2.0
+    except ValueError:
+        return f"Timeout must be a number, got {args[2]!r}\nUsage: scan <host> [ports] [timeout]"
+    if timeout <= 0:
+        return f"Timeout must be greater than zero, got {timeout}"
 
-    ports = parse_port_spec(port_spec)
+    try:
+        ports = parse_port_spec(port_spec)
+    except ValueError as exc:
+        return f"Invalid port spec: {exc}\nUsage: scan <host> [ports:common|1-1024|22,80,443] [timeout:2.0]"
 
     start_time = time.time()
     results = scan_ports(host, ports, timeout=timeout)

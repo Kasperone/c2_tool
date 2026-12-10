@@ -300,13 +300,28 @@ def run(args: list[str]) -> str:
             domain = args[2]
             key = args[3]
             listen_addr = args[4] if len(args) > 4 else "0.0.0.0"
-            listen_port = int(args[5]) if len(args) > 5 else 53
+            try:
+                listen_port = int(args[5]) if len(args) > 5 else 53
+            except ValueError:
+                return (
+                    f"Listen port must be an integer, got {args[5]!r}\n"
+                    "Usage: dns server start <domain> <encryption_key> [listen_addr] [listen_port]"
+                )
+            if not 0 <= listen_port <= 65535:
+                return f"Port must be between 0 and 65535, got {listen_port}"
 
             if _dns_server is not None:
                 return "DNS tunnel server already running"
 
             _dns_server = DNSTunnelServer(domain, key, listen_addr, listen_port)
-            _dns_server.start()
+            try:
+                _dns_server.start()
+            except OSError as exc:
+                _dns_server = None
+                return (
+                    f"Cannot listen on {listen_addr}:{listen_port}: {exc}"
+                    " (port 53 needs root; pass a high port to test)"
+                )
             return f"DNS tunnel server started: domain={domain}, listen={listen_addr}:{listen_port}"
 
         elif args[1] == "stop":

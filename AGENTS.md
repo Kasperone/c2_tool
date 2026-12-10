@@ -251,12 +251,24 @@ Thread-safe via `threading.local()` connection per thread.
   `_shutdown_resources()` in `c2/client/client.py` plus a module-level `atexit` hook.
   Do not add a second cleanup path, and do not wrap the beacon loop in `try/finally` —
   the atexit closure is what catches a PTY created later by `client pty start`.
+- The `client <word>` dispatch chain in `run_client()` slices with
+  `command[len("client <word>"):]`. Never a numeric offset: five branches used one that
+  did not match their prefix, so modules received `['rd', 'status']` instead of
+  `['status']` and silently answered with the usage line. `tests/test_dispatch.py`
+  parses the dispatcher and evaluates the real slice expressions, so it catches both a
+  reintroduced literal and a prefix that shadows a longer one.
+- `scripting_api` takes its verb as `argv[0]`: `client alias list` must dispatch as
+  `["alias", "list"]` and `client exec run` as `["exec", "run"]`. Those two branches
+  prepend the verb back after stripping the `client ` prefix.
 - DNS tunnel requires DNS server to delegate the tunnel domain to the implant host.
 - P2P pivot requires the pivot implant to have bidirectional TCP access to both team server and leaf implants.
 - Persistence modules (systemd, registry) typically require elevated privileges.
 - mTLS cert generation requires `openssl` binary on PATH.
 - WebSocket transport requires `websockets` package (added to requirements.txt).
 - Multi-operator async server requires `aiohttp` (added to requirements.txt).
+- Modules reach optional dependencies lazily and report the install hint instead of
+  raising: `clipboard_monitor` needs `pyperclip`, `multi_op` needs `aiohttp`. Keep that
+  shape — the implant must answer a command even on a host missing the extra.
 - Keylogger on Linux may need root or `input` group access to `/dev/input/event*`.
 - Keylogger on macOS requires Accessibility permissions for pynput.
 - Chrome credential decryption on Windows: `browser_cookies` implements DPAPI

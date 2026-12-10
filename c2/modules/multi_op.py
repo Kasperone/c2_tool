@@ -3,6 +3,8 @@ Replaces the singleton synchronous server with an async HTTP server (aiohttp)
 that supports multiple concurrent operators, per-operator authentication,
 and shared session state backed by SQLite."""
 
+from __future__ import annotations
+
 import asyncio
 import json
 import hashlib
@@ -11,7 +13,16 @@ import sqlite3
 import os
 from datetime import datetime, timezone
 from typing import Optional
-from aiohttp import web
+
+try:
+    from aiohttp import web
+except ImportError:  # optional extra: `pip install c2-tool[multiop]`
+    web = None
+
+AIOHTTP_MISSING = (
+    "multi_op needs aiohttp, which is an optional extra: "
+    "pip install 'c2-tool[multiop]'"
+)
 
 
 class OperatorAuth:
@@ -241,8 +252,15 @@ def run(args: list[str]) -> str:
             return "Usage: multiop server start|stop"
 
         if args[1] == "start":
+            if web is None:
+                return AIOHTTP_MISSING
             host = args[2] if len(args) > 2 else "0.0.0.0"
-            port = int(args[3]) if len(args) > 3 else 8080
+            try:
+                port = int(args[3]) if len(args) > 3 else 8080
+            except ValueError:
+                return f"Port must be an integer, got {args[3]!r}\nUsage: multiop server start [host] [port]"
+            if not 0 <= port <= 65535:
+                return f"Port must be between 0 and 65535, got {port}"
 
             if _async_server is not None:
                 return "Async C2 server already running"
@@ -254,7 +272,6 @@ def run(args: list[str]) -> str:
         elif args[1] == "stop":
             if _async_server is None:
                 return "Async C2 server not running"
-            del _async_server
             _async_server = None
             return "Async C2 server stopped"
 
