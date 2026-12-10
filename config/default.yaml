@@ -33,6 +33,10 @@ beacon:
 # Server settings
 server:
   storage_dir: "incoming"
+  # Largest upload the server will accept, in bytes. Refused with 413 when
+  # exceeded, before the body is read. Set to 0 or null for unlimited (risky:
+  # one hostile Content-Length can then exhaust memory).
+  max_upload_bytes: 67108864  # 64 MiB
   input_timeout: null  # seconds, null for no timeout
   keep_alive_cmd: "date +%R"  # Linux
   # keep_alive_cmd: "time /T"  # Windows

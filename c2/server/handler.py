@@ -1,10 +1,17 @@
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
+import os
 from os import path
 from c2.crypto.encryption import create_cipher
 from c2.server.sessions import SessionManager
+from config import ConfigError
 from config.profile_handler import load_profile, build_uri, build_request_headers
+
+# Fallback when server.max_upload_bytes is absent or unusable. 64 MiB is generous
+# for an implant upload and small enough that a hostile Content-Length cannot OOM
+# a modest team server.
+DEFAULT_MAX_UPLOAD_BYTES = 64 * 1024 * 1024
 
 
 class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
@@ -172,7 +179,29 @@ class C2Handler(BaseHTTPRequestHandler):
                 self._http_response(400)
                 return
 
-            self._http_response(200)
+            # Parse before trusting it: a non-numeric header used to raise
+            # ValueError inside the request thread.
+            try:
+                file_length = int(content_length)
+            except (TypeError, ValueError):
+                print(f"Invalid Content-Length in PUT: {content_length!r}")
+                self._http_response(400)
+                return
+
+            if file_length < 0:
+                self._http_response(400)
+                return
+
+            # Refuse oversized bodies before reading a single byte. Without this a
+            # single request can ask the server to buffer gigabytes and take it down.
+            limit = self._max_upload_bytes()
+            if limit and file_length > limit:
+                print(
+                    f"Refusing upload of {file_length} bytes "
+                    f"(limit {limit}) from {self.client_address[0]}"
+                )
+                self._http_response(413)
+                return
 
             # For file upload, extract filename from the path
             file_upload_uri = self.uri_map.get("file_upload", "")
@@ -185,23 +214,55 @@ class C2Handler(BaseHTTPRequestHandler):
                 filename = self.cipher.decrypt(encrypted_filename.encode()).decode()
             except Exception:
                 print(f"Failed to decrypt filename from {self.path}")
+                self._http_response(400)
                 return
 
-            filename = path.basename(filename)
+            filename = path.basename(filename) or "upload.bin"
             incoming_file = path.join(storage, filename)
-            file_length = int(content_length)
 
-            with open(incoming_file, "wb") as f:
-                raw_data = self.rfile.read(file_length)
+            raw_data = self.rfile.read(file_length)
+            try:
+                plaintext = self.cipher.decrypt(raw_data)
+            except Exception:
+                print(f"Failed to decrypt file data for {incoming_file}")
+                self._http_response(400)
+                return
+
+            # Write to a temp name and rename, so a partial or failed upload can
+            # never leave a truncated file under the real name.
+            tmp_file = incoming_file + ".part"
+            try:
+                with open(tmp_file, "wb") as f:
+                    f.write(plaintext)
+                os.replace(tmp_file, incoming_file)
+            except OSError as exc:
+                print(f"Unable to write {incoming_file}: {exc}")
                 try:
-                    f.write(self.cipher.decrypt(raw_data))
-                except Exception:
-                    print(f"Failed to decrypt file data for {incoming_file}")
-                    return
+                    os.unlink(tmp_file)
+                except OSError:
+                    pass
+                self._http_response(500)
+                return
+
+            self._http_response(200)
             print(f"{incoming_file} has been written to server.")
         else:
             print(f"{self.client_address[0]} accessed {self.path} via PUT")
             self._http_response(404)
+
+    def _max_upload_bytes(self) -> int:
+        """Configured upload cap in bytes, or 0 for unlimited."""
+        try:
+            value = self.config.server.max_upload_bytes
+        except (AttributeError, ConfigError):
+            value = DEFAULT_MAX_UPLOAD_BYTES
+        if value is None:
+            return 0
+        try:
+            return max(0, int(value))
+        except (TypeError, ValueError):
+            print(f"Invalid max_upload_bytes {value!r}; using {DEFAULT_MAX_UPLOAD_BYTES}")
+            return DEFAULT_MAX_UPLOAD_BYTES
 
     def _handle_post_data(self, request_type: str = "response") -> str:
         content_length = self.headers.get("Content-Length")
