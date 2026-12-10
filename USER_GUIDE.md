@@ -588,6 +588,32 @@ client module portscan 192.168.1.1 80,443      # Run portscan module directly
 client module <name> [args...]                  # Run any module from c2/modules/
 ```
 
+#### Activity Reports
+
+`activity_report` reads the SQLite log the **server** wrote, so run it where the
+database is — not on the implant:
+
+```bash
+python3 -c "from c2.modules import activity_report; print(activity_report.run(['commands']))"
+python3 -c "from c2.modules import activity_report; print(activity_report.run(['all']))"
+python3 -c "from c2.modules import activity_report; print(activity_report.run(['export', '--db', '/path/to/c2_activity.db']))"
+```
+
+It finds the database in this order:
+
+1. `$C2_ACTIVITY_DB`
+2. `--db PATH` on the command
+3. `logging.database` in the config, resolved **next to the config file** — so a
+   relative `"c2_activity.db"` is found no matter which directory you run from
+4. `c2_activity.db` in the current directory
+
+When it finds nothing it prints the exact path it tried, rather than a bare
+"not found".
+
+**`client report` runs the module on the implant**, which has no copy of the
+server's database. Use it to confirm the module is reachable, but read reports on
+the server with the command above.
+
 ---
 
 ## 10. Advanced Features
@@ -600,6 +626,7 @@ Set these to change behavior without editing config files:
 |---------------|----------------------------------------|
 | `C2_CONFIG`   | Path to config file                    |
 | `C2_PROFILE`  | Name of malleable profile to use       |
+| `C2_ACTIVITY_DB` | Path to the activity SQLite database for `activity_report` |
 
 ```bash
 C2_PROFILE=jquery_cdn python run_server.py

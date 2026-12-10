@@ -30,8 +30,28 @@ class ConfigSectionError(ConfigError, AttributeError):
 
 
 class Config:
-    def __init__(self, data: dict | None = None):
+    def __init__(self, data: dict | None = None, source_path: str | None = None):
         object.__setattr__(self, "_data", data or {})
+        object.__setattr__(self, "_source_path", source_path)
+
+    @property
+    def source_path(self) -> str | None:
+        """Absolute path of the YAML file this Config came from, or None.
+
+        Relative paths in the config (notably `logging.database`) are resolved
+        against this file's directory, not the process CWD: the database belongs
+        next to the config that names it, wherever the operator started the server.
+        """
+        return object.__getattribute__(self, "_source_path")
+
+    def resolve_path(self, value: str) -> str:
+        """Resolve a possibly-relative path from the config against its own directory."""
+        if os.path.isabs(value):
+            return value
+        source = self.source_path
+        if source is None:
+            return os.path.abspath(value)
+        return os.path.normpath(os.path.join(os.path.dirname(source), value))
 
     def __getattr__(self, name: str):
         if name.startswith("_"):
@@ -45,7 +65,7 @@ class Config:
                 f"config is missing section '{name}' (present: {known})"
             ) from None
         if isinstance(val, dict):
-            return Config(val)
+            return Config(val, source_path=self._source_path)
         return val
 
     def get(self, key: str, default=None):
@@ -96,6 +116,8 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
             f"or use the bundled {DEFAULT_CONFIG_PATH}"
         )
 
+    source_path = os.path.abspath(path)
+
     try:
         with open(path) as f:
             data = yaml.safe_load(f)
@@ -117,7 +139,7 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
                 f"got {type(value).__name__}"
             )
 
-    return Config(data)
+    return Config(data, source_path=source_path)
 
 
 def ensure_config(config: str | os.PathLike | Config | None = None) -> Config:

@@ -117,8 +117,15 @@ All 17 expose `run(args) -> str` and are reached through `ModuleLoader.execute()
 2. **Each client start is a new session** (`user@host@epoch`). After a restart the dead
    id stays active; the console shows last-beacon age and warns after 120 s, but there
    is no auto-switch or prune.
-3. **`activity_report` still under-reports.** It can now pair output with commands, but
-   `cd` responses go to `/title` and are not stored as commands at all.
+3. ~~**`activity_report` cannot find its database.**~~ **Fixed.** The path is now
+   `$C2_ACTIVITY_DB` → `--db` → `logging.database` resolved against the config file's
+   directory → CWD, and the not-found message names the path it tried. The server
+   resolves the same way, so the writer and the reader agree. Verified live: a server
+   started from `/tmp/v45/elsewhere` with a config in `/tmp/v45/cfg` wrote
+   `/tmp/v45/cfg/c2_activity.db`, and `activity_report.run(['commands'])` from
+   `/tmp/v45/elsewhere` reported the command. Still under-reports: `cd` responses go to
+   `/title` and are not stored as commands at all, and `client report` runs the module
+   on the implant, which has no server database.
 
 ---
 
@@ -151,7 +158,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 167 tests, ~5 s, hermetic (no network, no root) |
+| `tests/` | 190 tests, ~5 s, hermetic (no network, no root) |
 | CI | `.github/workflows/tests.yml` — pytest on 3.10 and 3.12, `compileall`, plus a loopback smoke test that asserts a session registers and a command round-trips |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]`; console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |

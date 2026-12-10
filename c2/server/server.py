@@ -44,7 +44,11 @@ def run_server(
     log_cfg = cfg.get("logging") or {}
     activity_log = None
     if log_cfg.get("enabled"):
-        db_path = log_cfg.get("database") or "c2_activity.db"
+        configured_db = log_cfg.get("database") or "c2_activity.db"
+        # Resolve against the config file, not the CWD, so `client report` (which
+        # uses the same rule) finds what the server wrote regardless of where
+        # either process was started from.
+        db_path = cfg.resolve_path(configured_db)
         try:
             activity_log = ActivityLog(db_path)
         except (OSError, sqlite3.Error) as exc:
@@ -75,7 +79,7 @@ def run_server(
     bound_host, bound_port = httpd.server_address[:2]
     print(f"C2 server listening on {bound_host or '0.0.0.0'}:{bound_port}")
     if activity_log:
-        print(f"Activity logging to {log_cfg.get('database')}")
+        print(f"Activity logging to {activity_log.db_path}")
         activity_log.log_event("server_start", f"port={bound_port}")
 
     serve_thread = threading.Thread(target=httpd.serve_forever, name="c2-http", daemon=True)
