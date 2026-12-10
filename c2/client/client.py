@@ -1,4 +1,6 @@
+import atexit
 import os
+import signal
 import sys
 import time
 from os import getenv, uname, path
@@ -20,6 +22,51 @@ from config.profile_handler import (
 
 # Module-level SOCKS proxy instance (shared across beacon iterations)
 _socks_proxy = None
+
+
+def _shutdown_resources(pty_session) -> None:
+    """Release everything the implant may have started.
+
+    Called from `client kill`, from a SIGTERM, and from Ctrl-C. Keeping one
+    implementation means the three paths cannot drift: an earlier version closed
+    the PTY only on `client kill`, so SIGTERM (what systemd and docker send)
+    orphaned the forked shell and left the SOCKS listener running.
+    """
+    global _socks_proxy
+
+    if pty_session is not None:
+        try:
+            pty_session.close()
+        except (OSError, ValueError):
+            pass
+
+    if _socks_proxy is not None:
+        try:
+            _socks_proxy.stop()
+        except Exception:
+            pass
+        _socks_proxy = None
+
+
+def _install_shutdown_handlers() -> None:
+    """Turn SIGTERM into the same clean shutdown as Ctrl-C.
+
+    signal.signal only works on the main thread; when run_client() is called from
+    a worker thread (tests, embedding) there is nothing to install and that is
+    fine — the caller owns the process.
+    """
+    def _handler(signum, frame):
+        raise KeyboardInterrupt
+
+    for name in ("SIGTERM", "SIGINT", "SIGHUP"):
+        sig = getattr(signal, name, None)
+        if sig is None:
+            continue
+        try:
+            signal.signal(sig, _handler)
+        except (ValueError, OSError):
+            # Not the main thread, or the platform refuses it. Not fatal.
+            return
 
 
 def get_client_identifier():
@@ -55,6 +102,13 @@ def run_client(
         proxy = {"http": cfg.http.proxy, "https": cfg.http.proxy}
 
     pty_session = PTYSession() if sys.platform != "win32" else None
+
+    _install_shutdown_handlers()
+    # atexit rather than try/finally around the beacon loop: the loop is ~270
+    # lines and the three ways out (client kill, Ctrl-C, SIGTERM) all end in
+    # normal interpreter shutdown. The closure reads pty_session at exit time, so
+    # it still sees a PTY created after `client pty start` replaced the object.
+    atexit.register(lambda: _shutdown_resources(pty_session))
 
     print(f"C2 client beaconing to {base_url} every ~{beacon.sleep_seconds}s "
           f"(id {client_id}). Press Ctrl-C to stop.", flush=True)
@@ -297,8 +351,7 @@ def run_client(
             _handle_module_cmd("activity_report", command[13:].strip(), post_output)
 
         elif command.startswith("client kill"):
-            if pty_session:
-                pty_session.close()
+            _shutdown_resources(pty_session)
             post_output(f"{client_id} has been killed.\n")
             sys.exit()
 
