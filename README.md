@@ -337,7 +337,6 @@ is built versus planned.
   code that the shipped server and client do not yet call.
 - The operator console is line-at-a-time, so implant output can interleave with typing.
 - Each client start is a new session, so a restart needs `sessions` → `use <new id>`.
-- `--ps-shellcode` emits a download-and-run stager, not shellcode.
 - The legacy `c2_server.py` / `c2_client.py` pair still binds port 80 from `settings.py`
   and needs root; it is superseded by the package.
 

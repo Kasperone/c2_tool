@@ -25,9 +25,10 @@
 | 4 | Persistence modules | `c2/modules/persistence.py` | ✅ via `client persist` — note it has no `run()`, it is not a loader plugin |
 | 5 | Payload generation | `payloads/generator.py` | ✅ PyInstaller exe/onefile/onedir + a PS **download-stager**. See caveat below |
 
-**Caveat on #5:** `--ps-shellcode` produces `Invoke-WebRequest` + `Start-Process` — a
-downloader that fetches and runs an EXE. It is **not** shellcode injection. The flag
-name is misleading; either rename it to `--ps-stager` or implement actual shellcode.
+**Note on #5:** `--ps-stager` produces `Invoke-WebRequest` + `Start-Process` — a
+downloader that fetches and runs an EXE. It is **not** shellcode injection. The flag was
+renamed from `--ps-shellcode` (kept as a deprecated alias) so the name stops claiming
+otherwise.
 
 ---
 
@@ -106,12 +107,11 @@ All 17 expose `run(args) -> str` and are reached through `ModuleLoader.execute()
 
 ## Known defects still open
 
-1. **`--ps-shellcode` is a stager, not shellcode** (see Phase 1, #5).
-2. **Mismatched keys look like a hang.** Mitigated: the client warns on HTTP 400.
-3. **Each client start is a new session** (`user@host@epoch`). After a restart the dead
+1. **Mismatched keys look like a hang.** Mitigated: the client warns on HTTP 400.
+2. **Each client start is a new session** (`user@host@epoch`). After a restart the dead
    id stays active; the console shows last-beacon age and warns after 120 s, but there
    is no auto-switch or prune.
-4. **`activity_report` still under-reports.** It can now pair output with commands, but
+3. **`activity_report` still under-reports.** It can now pair output with commands, but
    `cd` responses go to `/title` and are not stored as commands at all.
 
 ---
@@ -135,8 +135,6 @@ Still open, in priority order:
    `activity_report` under-reports directory changes.
 4. **Session lifecycle** — offer `kill`/prune for dead sessions and an option to
    auto-switch to the newest implant on registration.
-5. **Rename `--ps-shellcode`** to `--ps-stager`, or implement real shellcode. The
-   current flag emits `Invoke-WebRequest` + `Start-Process`.
 
 Do not start new modules or channels until 1 and 2 land; the tree already has 18
 modules and the gaps are in the core.

@@ -279,7 +279,8 @@ Arguments:
 | `-o, --output`    | Output filename                          | `c2_client`  |
 | `-i, --icon`      | Path to icon file (for disguise)         | None         |
 | `-c, --config`    | Config file path                         | auto-detect  |
-| `--ps-shellcode`  | Generate PowerShell stager instead       | false        |
+| `--ps-stager`     | Generate PowerShell **stager** (not shellcode) | false   |
+| `--ps-shellcode`  | Deprecated alias for `--ps-stager`       | false        |
 
 Examples:
 
@@ -291,12 +292,16 @@ python generate_payload.py -f exe -o updater
 python generate_payload.py -f exe -o updater -i icons/notepad.ico
 
 # PowerShell stager (downloads and executes the EXE)
-python generate_payload.py --ps-shellcode -o stager
+python generate_payload.py --ps-stager -o stager
 ```
 
 The PowerShell stager generates a `.ps1` file that downloads the compiled binary
 from the team server and executes it hidden. You need to host the EXE yourself
 (e.g., on a web server).
+
+Note the name: `--ps-stager` emits a **download-and-run script**. It is not
+shellcode and does no in-memory loading. `--ps-shellcode` still works as a
+deprecated alias and prints a warning.
 
 ### Delivering the Implant
 
