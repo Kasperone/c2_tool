@@ -70,6 +70,12 @@ All dispatched from `c2/client/client.py` and reachable from the operator consol
 
 All 17 expose `run(args) -> str` and are reached through `ModuleLoader.execute()`.
 
+Every module now has a contract test (`tests/test_modules.py`): `run([])` must
+return a usage string rather than raise, nonsense subcommands and junk argv must
+not crash, and optional dependencies (`pyperclip`, `aiohttp`) must produce an
+install hint instead of an import error. `tests/test_dispatch.py` pins the argv
+each `client …` prefix hands to its module.
+
 ---
 
 ## Phase 4 — Advanced / architecture
@@ -79,7 +85,7 @@ All 17 expose `run(args) -> str` and are reached through `ModuleLoader.execute()
 | 14 | P2P / pivot links | ✅ wired | `client p2p` → module owns its own sockets, separate from the beacon |
 | 15 | Multi-operator | 🔶 **partial** | `multi_op.py` runs its own aiohttp server with `OperatorAuth` SQLite. It does **not** share `SessionManager`, so it is a second, separate server — not multi-operator on the real one |
 | 16 | DNS tunnelling | ✅ wired | `client dns` → own listener inside the module, separate from the beacon |
-| 17 | **Dynamic module loading** (server → client) | 🔶 **library-only** | `execute_from_source()` exists with **0 callers**. The client loads modules from disk only |
+| 17 | **Dynamic module loading** (server → client) | 🔶 **library-only** | `execute_from_source()` exists with **0 callers**. The client loads modules from disk only. (It no longer leaks its temp file when the inline module raises.) |
 | 18 | Operator authentication | 🔶 **library-only** | `OperatorAuth` exists in `multi_op` only; the real server has none |
 | 19 | Compiled implant (Go/Rust) | ⬜ absent | out of scope for this tree |
 | 20 | Kill date | ⬜ **absent** | no code |
@@ -111,13 +117,7 @@ All 17 expose `run(args) -> str` and are reached through `ModuleLoader.execute()
    both released. Verified live: exit code `143` (killed by the signal) before, `0`
    after, with the forked shell gone and port 11080 free.
 
-## Known defects still open
-
-1. **Mismatched keys look like a hang.** Mitigated: the client warns on HTTP 400.
-2. **Each client start is a new session** (`user@host@epoch`). After a restart the dead
-   id stays active; the console shows last-beacon age and warns after 120 s, but there
-   is no auto-switch or prune.
-3. ~~**`activity_report` cannot find its database.**~~ **Fixed.** The path is now
+4. ~~**`activity_report` cannot find its database.**~~ **Fixed.** The path is now
    `$C2_ACTIVITY_DB` → `--db` → `logging.database` resolved against the config file's
    directory → CWD, and the not-found message names the path it tried. The server
    resolves the same way, so the writer and the reader agree. Verified live: a server
@@ -126,6 +126,25 @@ All 17 expose `run(args) -> str` and are reached through `ModuleLoader.execute()
    `/tmp/v45/elsewhere` reported the command. Still under-reports: `cd` responses go to
    `/title` and are not stored as commands at all, and `client report` runs the module
    on the implant, which has no server database.
+5. ~~**The dispatcher mangled module arguments.**~~ **Fixed.** Five `client …` branches
+   sliced the command at a hardcoded offset that did not match their prefix, so
+   `client clipboard status` reached the module as `['rd', 'status']` and quietly
+   printed the usage line instead of "Watch: stopped"; `host_discovery`, `privesc`,
+   `webcam` and `ad_enum` were wrong the same way. `client alias` / `client exec` also
+   dropped the verb `scripting_api` requires, so aliases never worked at all. Every
+   offset is now `len(prefix)` and `tests/test_dispatch.py` evaluates the shipped
+   slice expressions. Verified live: `client clipboard status` → "Watch: stopped",
+   `client privesc suid` → the SUID list, and
+   `client alias create` → `client alias list` → `client exec greet` round-trips.
+
+---
+
+## Known defects still open
+
+1. **Mismatched keys look like a hang.** Mitigated: the client warns on HTTP 400.
+2. **Each client start is a new session** (`user@host@epoch`). After a restart the dead
+   id stays active; the console shows last-beacon age and warns after 120 s, but there
+   is no auto-switch or prune.
 
 ---
 
@@ -158,7 +177,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 190 tests, ~5 s, hermetic (no network, no root) |
+| `tests/` | 374 tests, ~5 s, hermetic (no network, no root) |
 | CI | `.github/workflows/tests.yml` — pytest on 3.10 and 3.12, `compileall`, plus a loopback smoke test that asserts a session registers and a command round-trips |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]`; console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |

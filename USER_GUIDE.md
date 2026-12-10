@@ -588,6 +588,20 @@ client module portscan 192.168.1.1 80,443      # Run portscan module directly
 client module <name> [args...]                  # Run any module from c2/modules/
 ```
 
+#### Aliases and Scripts
+
+```bash
+client alias create greet echo hello     # Save a command as an alias
+client alias list                        # Show saved aliases
+client exec greet                        # Run it
+client alias remove greet                # Delete it
+client exec run                          # Run every saved alias in order
+```
+
+Aliases are plain files under `c2/client/.aliases/` on the **implant**, so they persist
+across beacons but not across a reinstall. `client exec <anything-else>` runs the text as
+a raw shell command.
+
 #### Activity Reports
 
 `activity_report` reads the SQLite log the **server** wrote, so run it where the

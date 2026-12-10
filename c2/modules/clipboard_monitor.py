@@ -52,7 +52,13 @@ def run(args: list[str]) -> str:
 
 def _read_clipboard() -> str:
     """Read clipboard contents and search for sensitive patterns."""
-    import pyperclip
+    try:
+        import pyperclip
+    except ImportError:
+        return (
+            "Clipboard needs pyperclip, which is not installed on this host: "
+            "pip install pyperclip"
+        )
 
     try:
         text = pyperclip.paste()

@@ -157,7 +157,17 @@ def run(args: list[str]) -> str:
     if cmd == "create":
         if len(args) < 5:
             return "Usage: rportfwd create <id> <local_port> <remote_host> <remote_port>"
-        return _forwarder.create(args[1], int(args[2]), args[3], int(args[4]))
+        try:
+            local_port, remote_port = int(args[2]), int(args[4])
+        except ValueError:
+            return (
+                f"Ports must be integers, got {args[2]!r} and {args[4]!r}\n"
+                "Usage: rportfwd create <id> <local_port> <remote_host> <remote_port>"
+            )
+        for port in (local_port, remote_port):
+            if not 0 <= port <= 65535:
+                return f"Port must be between 0 and 65535, got {port}"
+        return _forwarder.create(args[1], local_port, args[3], remote_port)
     elif cmd == "remove":
         if len(args) < 2:
             return "Usage: rportfwd remove <id>"

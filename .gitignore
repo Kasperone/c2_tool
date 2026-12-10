@@ -20,6 +20,10 @@ venv/
 # Uploaded files (server receives these at runtime)
 incoming/
 
+# Implant-side runtime state written into the package tree by modules
+c2/client/.aliases/
+c2/client/.reports/
+
 # Scratch / temp files
 temp.py
 
