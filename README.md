@@ -22,7 +22,7 @@
 > | Command queue | ✅ FIFO per session, multiple commands queue in order (console shows queue depth) |
 > | Operator console | ✅ `sessions` / `use <id>` / `help` / `exit`, headless and TTY |
 > | Clean shutdown | ✅ `client kill`, Ctrl-C, `SIGTERM` and `SIGHUP` all close the PTY and stop the SOCKS listener |
-> | Tests | ✅ 167 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
+> | Tests | ✅ 190 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
 > | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
 > | mTLS (`mtls.py`) | 🔶 **Helper code only** — builds SSL contexts, but nothing calls it; the `mtls:` config block is not read at runtime |
 > | WebSocket transport | 🔶 **Standalone module** — `run_websocket_client()` works, but `run_client.py` does not use it |
@@ -282,7 +282,8 @@ which exposes `persist_cron()` / `persist_systemd()` / `persist_registry_run()` 
 Being honest about the edges: several modules are Linux-first, `keylogger` needs root or
 `input` group access to `/dev/input/event*`, and `credharvest chrome` reports Chrome
 passwords as `[encrypted] N bytes` rather than decrypting them (that module skips DPAPI;
-`browser_cookies` does implement it for cookies).
+`browser_cookies` does implement it for cookies). `client report` runs on the implant,
+so it cannot see the server's database — read reports on the server side.
 
 ### Writing a module
 
@@ -310,7 +311,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 
 ```bash
 pip install -e ".[dev]"                        # deps + pytest
-python -m pytest -q                            # 167 tests, ~5s
+python -m pytest -q                            # 190 tests, ~5s
 python -m compileall -q c2 config payloads run_server.py run_client.py generate_payload.py
 python3 run_server.py --port 8080              # then point a client at it
 ```
@@ -336,6 +337,8 @@ is built versus planned.
 
 - `mtls.py`, `websocket_client.py`, and the `domain_fronting` config block are reference
   code that the shipped server and client do not yet call.
+- `client report` runs `activity_report` on the implant, which has no server database;
+  read reports on the server instead (see `USER_GUIDE.md` → Activity Reports).
 - The operator console is line-at-a-time, so implant output can interleave with typing.
 - Each client start is a new session, so a restart needs `sessions` → `use <new id>`.
 - The legacy `c2_server.py` / `c2_client.py` pair still binds port 80 from `settings.py`

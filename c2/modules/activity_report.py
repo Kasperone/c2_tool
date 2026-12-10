@@ -2,55 +2,113 @@
 using SQLite query aggregation.
 
 Usage:
-    activity_report [all|sessions|commands|timeline|export]
+    activity_report [all|sessions|commands|timeline|export] [--db PATH]
+
+The database is looked up in this order: --db on this command, the
+C2_ACTIVITY_DB environment variable, then `logging.database` from the config
+resolved against the config file's own directory (not the process CWD), then
+`c2_activity.db` in the CWD. Before this, `client report` was useless whenever
+it ran from anywhere but the directory the server was started in.
 """
 
 import os
-import sys
 import sqlite3
 import time
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 
+ENV_DB = "C2_ACTIVITY_DB"
+DEFAULT_DB = "c2_activity.db"
+
 
 def run(args: list[str]) -> str:
-    """Module entry point. Usage: activity_report [all|sessions|commands|timeline|export]"""
-    mode = args[0] if args else "all"
+    """Module entry point. Usage: activity_report [all|sessions|commands|timeline|export] [--db PATH]"""
+    mode, db_override, error = _parse_args(args)
+    if error:
+        return error
+    if mode is None:
+        mode = "all"
 
     try:
         if mode == "sessions":
-            return _report_sessions()
+            return _report_sessions(db_override)
         elif mode == "commands":
-            return _report_commands()
+            return _report_commands(db_override)
         elif mode == "timeline":
-            return _report_timeline()
+            return _report_timeline(db_override)
         elif mode == "export":
-            return _report_export()
+            return _report_export(db_override)
         elif mode == "all":
             sections = [
                 "=== Session Summary ===",
-                _report_sessions(),
+                _report_sessions(db_override),
                 "\n=== Command Statistics ===",
-                _report_commands(),
+                _report_commands(db_override),
                 "\n=== Activity Timeline ===",
-                _report_timeline(),
+                _report_timeline(db_override),
             ]
             return "\n".join(sections)
         else:
-            return f"Unknown mode: {mode}\nUsage: activity_report [all|sessions|commands|timeline|export]"
+            return f"Unknown mode: {mode}\n{USAGE}"
     except Exception as e:
         return f"Activity report failed: {e}"
 
 
-def _get_db_path() -> Optional[str]:
-    """Get the activity log database path from config."""
-    # Try to load from config
+USAGE = f"Usage: activity_report [all|sessions|commands|timeline|export] [--db PATH]"
+
+
+def _parse_args(args: list[str]) -> tuple[str | None, str | None, str | None]:
+    """Split argv into (mode, db_override, error_message)."""
+    mode: str | None = None
+    db: str | None = None
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--db":
+            if i + 1 >= len(args):
+                return None, None, f"--db needs a path\n{USAGE}"
+            db = args[i + 1]
+            i += 2
+            continue
+        if arg.startswith("--db="):
+            db = arg[len("--db="):]
+            i += 1
+            continue
+        if mode is None:
+            mode = arg
+        else:
+            return None, None, f"Unexpected argument: {arg}\n{USAGE}"
+        i += 1
+    return mode, db, None
+
+
+def _get_db_path(db_override: str | None = None) -> str:
+    """Resolve the activity database, in precedence order.
+
+    1. $C2_ACTIVITY_DB
+    2. `--db` on the command
+    3. `logging.database` from the config, relative to the config file's dir
+    4. `c2_activity.db` in the CWD
+    """
+    from_env = os.environ.get(ENV_DB)
+    if from_env:
+        return from_env
+
+    if db_override:
+        return db_override
+
     try:
         from config import load_config
-        config = load_config()
-        return config.logging.database if config.logging.database else "c2_activity.db"
+        cfg = load_config()
+        configured = cfg.get("logging", {}).get("database")
+        if configured:
+            return cfg.resolve_path(configured)
     except Exception:
-        return "c2_activity.db"
+        # A missing or broken config is not fatal here: the CWD fallback still
+        # lets an operator point at the file directly.
+        pass
+
+    return os.path.abspath(DEFAULT_DB)
 
 
 def _get_conn(db_path: str) -> Optional[sqlite3.Connection]:
@@ -65,13 +123,18 @@ def _get_conn(db_path: str) -> Optional[sqlite3.Connection]:
         return None
 
 
-def _report_sessions() -> str:
+def _missing(db_path: str) -> str:
+    """Name the path we tried — a bare 'not found' hides a path bug."""
+    return f"  No activity log database at {db_path}"
+
+
+def _report_sessions(db_override: str | None = None) -> str:
     """Generate session summary report."""
-    db_path = _get_db_path()
+    db_path = _get_db_path(db_override)
     conn = _get_conn(db_path)
 
     if not conn:
-        return "  No activity log database found."
+        return _missing(db_path)
 
     try:
         # Count total sessions
@@ -117,13 +180,13 @@ def _report_sessions() -> str:
         conn.close()
 
 
-def _report_commands() -> str:
+def _report_commands(db_override: str | None = None) -> str:
     """Generate command statistics report."""
-    db_path = _get_db_path()
+    db_path = _get_db_path(db_override)
     conn = _get_conn(db_path)
 
     if not conn:
-        return "  No activity log database found."
+        return _missing(db_path)
 
     try:
         # Total commands
@@ -180,13 +243,13 @@ def _report_commands() -> str:
         conn.close()
 
 
-def _report_timeline() -> str:
+def _report_timeline(db_override: str | None = None) -> str:
     """Generate activity timeline report."""
-    db_path = _get_db_path()
+    db_path = _get_db_path(db_override)
     conn = _get_conn(db_path)
 
     if not conn:
-        return "  No activity log database found."
+        return _missing(db_path)
 
     try:
         # Get recent events (last 50)
@@ -222,13 +285,13 @@ def _report_timeline() -> str:
         conn.close()
 
 
-def _report_export() -> str:
+def _report_export(db_override: str | None = None) -> str:
     """Export report data to a JSON file."""
-    db_path = _get_db_path()
+    db_path = _get_db_path(db_override)
     conn = _get_conn(db_path)
 
     if not conn:
-        return "  No activity log database found."
+        return _missing(db_path)
 
     try:
         import json
