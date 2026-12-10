@@ -432,6 +432,12 @@ client kill          # Terminate the implant process
 **Warning**: `client kill` is permanent. The implant will exit and you lose access
 to that host unless you have another persistence mechanism.
 
+`client kill`, Ctrl-C, `SIGTERM` and `SIGHUP` all take the same clean-shutdown path:
+the persistent PTY's forked shell is closed, the SOCKS5 proxy listener is stopped, and
+the process exits 0. That matters when the implant runs under a supervisor — `systemd`,
+Docker, or a task scheduler sends `SIGTERM`, and before this was fixed the process died
+from the signal itself, orphaning the PTY child and leaving port 11080 bound.
+
 #### Persistent Shell (PTY) — Linux/macOS Only
 
 A regular shell command runs in a non-interactive subprocess (no environment, no

@@ -105,6 +105,12 @@ All 17 expose `run(args) -> str` and are reached through `ModuleLoader.execute()
    the POST carries no id, so the log matches the oldest unanswered command for the
    session, which is correct because commands dequeue FIFO.
 
+3. ~~**SIGTERM killed the implant uncleanly.**~~ **Fixed.** `client kill`, Ctrl-C,
+   `SIGTERM` and `SIGHUP` now share one `_shutdown_resources()` path plus an `atexit`
+   hook, so a PTY created after `client pty start` and a running SOCKS listener are
+   both released. Verified live: exit code `143` (killed by the signal) before, `0`
+   after, with the forked shell gone and port 11080 free.
+
 ## Known defects still open
 
 1. **Mismatched keys look like a hang.** Mitigated: the client warns on HTTP 400.
@@ -145,7 +151,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 125 tests, ~4 s, hermetic (no network, no root) |
+| `tests/` | 167 tests, ~5 s, hermetic (no network, no root) |
 | CI | `.github/workflows/tests.yml` — pytest on 3.10 and 3.12, `compileall`, plus a loopback smoke test that asserts a session registers and a command round-trips |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]`; console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |

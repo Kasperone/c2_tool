@@ -241,6 +241,10 @@ Thread-safe via `threading.local()` connection per thread.
   `os.replace()`d into place, so a failed upload never leaves a truncated file.
 - `INPUT_TIMEOUT` + `KEEP_ALIVE_CMD` mitigate Azure/hosting idle-connection kills (~4min).
 - SOCKS proxy requires the implant to have network access to the target segment.
+- All implant exits (`client kill`, Ctrl-C, `SIGTERM`, `SIGHUP`) go through
+  `_shutdown_resources()` in `c2/client/client.py` plus a module-level `atexit` hook.
+  Do not add a second cleanup path, and do not wrap the beacon loop in `try/finally` —
+  the atexit closure is what catches a PTY created later by `client pty start`.
 - DNS tunnel requires DNS server to delegate the tunnel domain to the implant host.
 - P2P pivot requires the pivot implant to have bidirectional TCP access to both team server and leaf implants.
 - Persistence modules (systemd, registry) typically require elevated privileges.
