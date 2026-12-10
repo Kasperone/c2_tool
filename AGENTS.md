@@ -157,6 +157,11 @@ network:
 beacon:
   sleep_seconds: 60
   jitter_percent: 20
+server:
+  storage_dir: "incoming"
+  max_upload_bytes: 67108864   # 64 MiB; 0 or null = unlimited (risky)
+  input_timeout: null
+  keep_alive_cmd: "date +%R"
 logging:
   enabled: true
   database: "c2_activity.db"
@@ -230,6 +235,10 @@ Thread-safe via `threading.local()` connection per thread.
 - Fernet key is base64-encoded internally after padding — `urlsafe_b64encode(pad_key(KEY).encode())`.
 - Client identifies as `user@hostname@epoch` — epoch means each restart creates a new session.
 - File uploads use `path.basename()` sanitization — prevents path traversal from implant.
+- Uploads are capped by `server.max_upload_bytes` (default 64 MiB) and refused with
+  `413` **before** the body is read — do not remove that check, an unbounded
+  `Content-Length` is an OOM. Bodies are decrypted before writing to a `.part` file and
+  `os.replace()`d into place, so a failed upload never leaves a truncated file.
 - `INPUT_TIMEOUT` + `KEEP_ALIVE_CMD` mitigate Azure/hosting idle-connection kills (~4min).
 - SOCKS proxy requires the implant to have network access to the target segment.
 - DNS tunnel requires DNS server to delegate the tunnel domain to the implant host.
@@ -240,7 +249,8 @@ Thread-safe via `threading.local()` connection per thread.
 - Multi-operator async server requires `aiohttp` (added to requirements.txt).
 - Keylogger on Linux may need root or `input` group access to `/dev/input/event*`.
 - Keylogger on macOS requires Accessibility permissions for pynput.
-- Chrome credential decryption on Windows requires DPAPI (not implemented — encrypted blob is returned).
+- Chrome credential decryption on Windows: `browser_cookies` implements DPAPI
+  (`CryptUnprotectData`); `credharvest` reports passwords as `[encrypted] N bytes`.
 
 ## Security Sensitivities
 
