@@ -9,6 +9,33 @@ permissions:
   contents: read
 
 jobs:
+  locked:
+    name: tests on the lockfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install from requirements.lock.txt
+        # The lock is the reproducible path: pinned, with the transitive tree
+        # resolved once. If this job fails, the lock is stale or uninstallable —
+        # regenerate it with `python -m piptools compile --extra dev
+        # --strip-extras --output-file requirements.lock.txt pyproject.toml`.
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.lock.txt
+          python -m pip install --no-deps -e .
+
+      - name: Byte-compile every module
+        run: python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
+
+      - name: Run tests
+        run: python -m pytest -q
+
   lint:
     name: ruff (pyflakes)
     runs-on: ubuntu-latest
