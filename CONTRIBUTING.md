@@ -42,10 +42,16 @@ published a release, which teaches people to ignore it.
 source of truth — it declares `requires-python = ">=3.10"` and the optional extras
 (`[keylogger]`, `[webcam]`, `[build]`, `[multiop]`, `[websocket]`).
 
+A floor is a claim about what the code actually uses, so raising one is not a
+bookkeeping edit: CI's `websocket-floor` job installs exactly the `websockets` version
+declared and runs the transport tests, then downgrades below it to confirm the library
+is refused rather than silently retried as an unreachable server. If a floor is wrong,
+that job is where it shows.
+
 ## Before you open a PR
 
 ```bash
-python -m pytest -q                      # must pass; currently 566 tests, ~21s
+python -m pytest -q                      # must pass; currently 574 tests, ~21s
 python -m ruff check .                   # must pass; pyflakes + E9, real defects only
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python run_server.py --port 8080         # then, in another shell:

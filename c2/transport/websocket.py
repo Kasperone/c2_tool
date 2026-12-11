@@ -8,9 +8,9 @@ Two deliberate choices, both of which the earlier draft in this file's previous
 life got wrong:
 
 **Synchronous, because the library has a synchronous implementation.**
-`websockets` >= 13 ships `websockets.sync` — a thread-per-connection server and a
-blocking client — so the implant's beacon loop and the operator console stay
-synchronous. The alternative, an asyncio loop on its own thread bridged with
+`websockets.sync` — a thread-per-connection server and a blocking client — so the
+implant's beacon loop and the operator console stay synchronous. The alternative,
+an asyncio loop on its own thread bridged with
 `asyncio.run_coroutine_threadsafe`, would have added a second concurrency model
 to a codebase whose whole point is a readable synchronous implant, and would have
 made every console command a future to await. The one thing that looks like a
@@ -18,6 +18,17 @@ cross-thread send — pushing a command from the console — is not one: each
 connection's own thread drains the existing `SessionManager` queue between
 `recv()` timeouts. There is no shared-socket write from two threads and no
 async/sync boundary to get wrong.
+
+**The dependency floor is 15.0, and `require_websockets()` enforces it.**
+`websockets.sync` arrived in 11.0, but the keepalive keywords this module passes
+to `connect()` only exist from 15.0: 11-12 reject them outright, 13-14 forward
+them through `**kwargs` into `create_connection()`. The resulting TypeError was
+reported as "cannot reach the server, retrying", so a resolver honouring a looser
+floor produced a transport that never connected to a healthy server. The guard
+checks that `connect()` really declares `ping_interval`/`ping_timeout` and raises
+a `ConfigError` naming the installed version. `pyproject.toml` declares the same
+floor, `tests/test_websocket_transport.py::TestVersionFloor` pins it, and CI's
+`websocket-floor` job installs exactly it.
 
 **The WebSocket carries the command channel only.** File transfer (`client
 upload` / `client download`, screenshot exfiltration) stays on the HTTP
@@ -70,24 +81,75 @@ WEBSOCKETS_MISSING = (
     "transport.type back to \"http\"."
 )
 
+# The floor enforced here is a signature check, not a version-string parse: the
+# keepalive keywords below are the actual thing this module needs, and a rebuild
+# that dropped them should be refused no matter what it calls itself.
+WEBSOCKETS_MIN_VERSION = "15.0"
+
+WEBSOCKETS_TOO_OLD = (
+    "the websocket transport needs `websockets` >= {minimum}, but {version} is "
+    "installed. {reason} Upgrade with: "
+    "pip install --upgrade 'websockets>={minimum}'"
+)
+
+_OLD_KEEPALIVE = (
+    "Versions before {minimum} ship `websockets.sync` yet reject "
+    "`ping_interval`/`ping_timeout`, so every connect fails with a TypeError that "
+    "this transport reports as an unreachable server."
+)
+_OLD_NO_SYNC = (
+    "`websockets.sync`, the synchronous client this transport is built on, first "
+    "appeared in 11.0."
+)
+
 try:  # optional extra
     import inspect as _inspect
 
+    import websockets as _websockets
+
     from websockets.exceptions import ConnectionClosed
-    from websockets.sync.client import connect as _ws_connect
-    from websockets.sync.server import serve as _ws_serve
 
-    WEBSOCKETS_AVAILABLE = True
+    _WEBSOCKETS_VERSION = getattr(_websockets, "__version__", "unknown")
 
-    # websockets 17 deprecated `connect()` returning a connection instead of a
-    # context manager, and offers `legacy=True` to keep the old shape without
-    # the warning. Older versions have no such parameter and no warning, so the
-    # keyword is passed only when the signature accepts it.
-    _LEGACY_CONNECT_SUPPORTED = "legacy" in _inspect.signature(_ws_connect).parameters
+    try:
+        from websockets.sync.client import connect as _ws_connect
+        from websockets.sync.server import serve as _ws_serve
+    except ImportError:
+        # Installed, but older than `websockets.sync` (pre-11.0). Reporting this
+        # as "package missing" would send the reader to install what is already
+        # there, so the state is recorded and the message says "too old".
+        _ws_connect = None
+        _ws_serve = None
+        WEBSOCKETS_AVAILABLE = True
+        WEBSOCKETS_VERSION = _WEBSOCKETS_VERSION
+        WEBSOCKETS_SUPPORTED = False
+        _UNSUPPORTED_REASON = _OLD_NO_SYNC
+        _LEGACY_CONNECT_SUPPORTED = False
+    else:
+        WEBSOCKETS_AVAILABLE = True
+        WEBSOCKETS_VERSION = _WEBSOCKETS_VERSION
+
+        # websockets 17 deprecated `connect()` returning a connection instead of a
+        # context manager, and offers `legacy=True` to keep the old shape without
+        # the warning. Older versions have no such parameter and no warning, so the
+        # keyword is passed only when the signature accepts it.
+        _connect_params = _inspect.signature(_ws_connect).parameters
+        _LEGACY_CONNECT_SUPPORTED = "legacy" in _connect_params
+        # 15.0 is the first release whose sync client honours keepalive. 11-12
+        # have no such parameters and no `**kwargs` (the TypeError names
+        # `connect()`); 13-14 forward them through `**kwargs` into
+        # `create_connection()` (the TypeError names that instead). Either way it
+        # surfaces at connect time, not at import, which is why it has to be
+        # checked here rather than left to the call.
+        WEBSOCKETS_SUPPORTED = {"ping_interval", "ping_timeout"} <= set(_connect_params)
+        _UNSUPPORTED_REASON = _OLD_KEEPALIVE
 except ImportError:  # pragma: no cover - exercised by patching the flag
     _ws_connect = None
     _ws_serve = None
     WEBSOCKETS_AVAILABLE = False
+    WEBSOCKETS_VERSION = "not installed"
+    WEBSOCKETS_SUPPORTED = False
+    _UNSUPPORTED_REASON = ""
     _LEGACY_CONNECT_SUPPORTED = False
 
     class ConnectionClosed(Exception):
@@ -111,9 +173,24 @@ MAX_FRAME_BYTES = 16 * 1024 * 1024
 
 
 def require_websockets() -> None:
-    """Raise the actionable error when the optional dependency is absent."""
+    """Raise the actionable error when the optional dependency is absent or too old.
+
+    Being too old is the failure this guard exists for. `websockets` 11-14 expose
+    `websockets.sync` but reject the keepalive keywords by raising a TypeError
+    inside `connect()`, which the client reports as "cannot reach <url>" and
+    retries forever — a dependency problem wearing a network symptom. Checking
+    the signature here turns that into one message naming the installed version.
+    """
     if not WEBSOCKETS_AVAILABLE:
         raise ConfigError(WEBSOCKETS_MISSING)
+    if not WEBSOCKETS_SUPPORTED:
+        raise ConfigError(
+            WEBSOCKETS_TOO_OLD.format(
+                minimum=WEBSOCKETS_MIN_VERSION,
+                version=WEBSOCKETS_VERSION,
+                reason=_UNSUPPORTED_REASON.format(minimum=WEBSOCKETS_MIN_VERSION),
+            )
+        )
 
 
 class WebSocketClient:
