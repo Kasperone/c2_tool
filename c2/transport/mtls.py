@@ -368,3 +368,32 @@ def client_session_from_config(cfg: Config) -> requests.Session | None:
         _resolve(cfg, block.get("ca_cert"), "ca_cert"),
         pinned_fingerprint=pin,
     )
+
+
+def client_ssl_context_from_config(cfg: Config) -> tuple[ssl.SSLContext | None, str | None]:
+    """`(context, pin)` for a client that is not `requests` — the wss transport.
+
+    Same validation and the same proxy refusal as `client_session_from_config`,
+    returned as the pieces a WebSocket client can actually use. Pinning cannot be
+    a `requests` adapter here, so the pin comes back for the caller to compare
+    against the peer certificate it sees.
+    """
+    if not mtls_enabled(cfg):
+        return None, None
+    if (cfg.get("http") or {}).get("proxy"):
+        raise ConfigError(
+            "mtls.enabled cannot be combined with http.proxy yet: the proxy would "
+            "terminate TLS, dropping the client certificate and the pin. Unset "
+            "http.proxy or disable mTLS."
+        )
+    block = cfg.get("mtls") or {}
+    pin = block.get("pinned_server_fingerprint")
+    if pin:
+        pin = str(pin).replace(":", "").lower()
+    ctx = create_client_ssl_context(
+        _resolve(cfg, block.get("client_cert"), "client_cert"),
+        _resolve(cfg, block.get("client_key"), "client_key"),
+        _resolve(cfg, block.get("ca_cert"), "ca_cert"),
+    )
+    return ctx, pin
+

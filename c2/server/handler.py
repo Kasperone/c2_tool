@@ -176,12 +176,13 @@ class C2Handler(BaseHTTPRequestHandler):
         output-less command for this session; a spontaneous POST falls back to its
         own row. `cd` is the same shape: the command row was written when the
         command was dequeued, so the `/title` POST pairs with it 1:1.
+
+        The matching rule lives in `SessionManager.record_output()` because the
+        WebSocket transport needs exactly the same one; duplicating it here
+        would let the two transports drift and start pairing results with the
+        wrong commands.
         """
-        if not self.activity_log:
-            return
-        sid = self.session_mgr.active_session_id
-        if not self.activity_log.attach_output(sid, data):
-            self.activity_log.log_command(sid, "", output=data)
+        self.session_mgr.record_output(data)
 
     def do_PUT(self):
         self._init_uri_map()

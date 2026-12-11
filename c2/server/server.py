@@ -10,6 +10,12 @@ from c2.logging.activity_log import ActivityLog
 from c2.server.handler import C2Handler, ThreadedHTTPServer
 from c2.server.sessions import SessionManager
 from c2.transport.mtls import server_ssl_context_from_config
+from c2.transport.selection import (
+    TRANSPORT_WEBSOCKET,
+    transport_type,
+    websocket_path,
+    websocket_port,
+)
 
 try:
     from inputimeout import TimeoutOccurred, inputimeout
@@ -33,6 +39,19 @@ def run_server(
 
     if not cfg.get("encryption", {}).get("key"):
         raise ConfigError("config is missing encryption.key")
+
+    # Resolve the transport before binding anything: an unknown value, an
+    # unparseable ws_port, or a collision with the HTTP port must fail here
+    # rather than after a listener is already open.
+    transport = transport_type(cfg)
+    ws_listen_port = websocket_port(cfg) if transport == TRANSPORT_WEBSOCKET else None
+    # A port of 0 asks the OS for a free one, so two zeroes are two sockets.
+    if ws_listen_port and ws_listen_port == listen_port:
+        raise ConfigError(
+            f"transport.ws_port ({ws_listen_port}) must differ from network.port "
+            f"({listen_port}): the stdlib HTTP server cannot upgrade a connection "
+            "to WebSocket, so the two listeners need their own sockets."
+        )
 
     server_cfg = cfg.get("server") or {}
     storage = server_cfg.get("storage_dir") or "incoming"
@@ -91,6 +110,43 @@ def run_server(
     bound_host, bound_port = httpd.server_address[:2]
     suffix = ", mutual TLS required" if ssl_context else ""
     print(f"C2 server listening on {bound_host or '0.0.0.0'}:{bound_port} ({scheme}{suffix})")
+
+    # transport.type selects the *command channel*. The HTTP listener above is
+    # always bound, in both modes, because file transfer and the mTLS-wrapped
+    # endpoints stay HTTP; with "websocket" the implant simply stops polling it
+    # for commands.
+    ws_server = None
+    if transport == TRANSPORT_WEBSOCKET:
+        from c2.transport.websocket import (  # lazy: only needed in this mode
+            WebSocketServer,
+            require_websockets,
+        )
+
+        require_websockets()
+        ws_listen = ws_listen_port
+        try:
+            ws_server = WebSocketServer(
+                cfg.encryption.key,
+                session_mgr,
+                activity_log=activity_log,
+                path=websocket_path(cfg),
+                ssl_context=ssl_context,
+            )
+            ws_bound_port = ws_server.start(bind_address, ws_listen)
+        except OSError as exc:
+            httpd.shutdown()
+            httpd.server_close()
+            hint = " - a transport.ws_port below 1024 needs root" if ws_listen < 1024 else ""
+            raise ConfigError(
+                f"cannot listen for websocket on {bind_address or '0.0.0.0'}:{ws_listen}: "
+                f"{exc}{hint}"
+            ) from exc
+        ws_scheme = "wss" if ssl_context is not None else "ws"
+        print(
+            f"WebSocket command channel on {ws_scheme}://{bound_host or '0.0.0.0'}:"
+            f"{ws_bound_port}{websocket_path(cfg)}"
+        )
+
     if activity_log:
         print(f"Activity logging to {activity_log.db_path}")
         activity_log.log_event("server_start", f"port={bound_port}")
@@ -107,6 +163,8 @@ def run_server(
         print()
     finally:
         print("Server shutting down.")
+        if ws_server is not None:
+            ws_server.stop()
         httpd.shutdown()
         httpd.server_close()
         serve_thread.join(timeout=5)

@@ -80,6 +80,20 @@ class ActivityLog:
         conn.commit()
         return cur.lastrowid
 
+    def delete_command(self, command_id: int) -> None:
+        """Remove a command row.
+
+        A transport writes the row before delivering, so that a result arriving
+        immediately cannot race ahead of the row it belongs to. If delivery then
+        fails and the command is put back on the queue, the row has to go too or
+        the retry would leave two rows for one command.
+        """
+        if not self.enabled:
+            return
+        conn = self._get_conn()
+        conn.execute("DELETE FROM commands WHERE id = ?", (command_id,))
+        conn.commit()
+
     def attach_output(self, session_id: int, output: str, command_id: int | None = None) -> bool:
         """Attach output to the command that produced it.
 
