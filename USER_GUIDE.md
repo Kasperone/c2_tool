@@ -250,6 +250,33 @@ beacon intervals — about 144 s at the 60 s default). It is **off** by default 
 operator running several implants is not moved around underneath their typing; the
 console prints a line when it does switch.
 
+### Operator Authentication (opt-in)
+
+The console used to be whatever stdin was attached. `operator_auth.enabled: true` puts
+a token check in front of it:
+
+```bash
+python run_server.py --create-operator alice   # prints the token once; stores only a digest
+python run_server.py --token <token>           # or export C2_OPERATOR_TOKEN=…, or be prompted
+python run_server.py --list-operators          # usernames and last logins, never tokens
+```
+
+```yaml
+operator_auth:
+  enabled: true
+  database: "operators.db"   # resolved next to the config file
+  token: null                # prefer $C2_OPERATOR_TOKEN
+```
+
+**Off by default**, so the two-terminal loopback walkthrough in this guide needs no
+token. When it is on, a missing or rejected token stops the server at startup with a
+message naming the fix, rather than starting a console nobody vetted.
+
+**What it does not do:** it does not authenticate the implant channel. A valid
+`encryption.key` remains the only credential an implant presents, and the wire format
+is unchanged. If you need the implant channel authenticated too, that is a protocol
+change on both sides and is not implemented here.
+
 ---
 
 ## 7. Generating and Deploying the Implant
@@ -611,7 +638,12 @@ Read this honestly before using it:
   AsyncC2Server("127.0.0.1", 9090).start()   # Ctrl-C to stop
   ```
 
-- Operators authenticate with tokens stored in `operators.db`.
+- Operators authenticate with tokens stored in `operators.db`. That is the same table
+  schema the team server's `operator_auth` uses, so pointing both at one file lets
+  either recognise the other's operators — but `multi_op` uses `operators.db` in the
+  current directory while the team server resolves it next to its config, and by
+  default they are different files. Console credentials on the team server are opt-in
+  and cover the console only — see §6.
 
 This is a deliberate demotion: making the real server multi-operator means sharing
 `SessionManager` across a synchronous and an async server, which is a rewrite, not a
@@ -971,7 +1003,7 @@ certificate signed by your CA is rejected if its fingerprint is not the one conf
 config.yaml            # Contains your real keys
 *.crt, *.key           # Certificates
 c2_activity.db         # Engagement data
-operators.db           # Operator tokens
+operators.db           # Operator token digests (console auth)
 incoming/              # Exfiltrated files
 temp.py                # Scratch files
 packages.microsoft.gpg # Stray files

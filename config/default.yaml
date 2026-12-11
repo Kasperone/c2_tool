@@ -59,6 +59,20 @@ logging:
   enabled: true
   database: "c2_activity.db"
 
+# Operator console authentication (opt-in, console only).
+# enabled: true makes run_server.py refuse to start the console until a token is
+# presented with --token, $C2_OPERATOR_TOKEN, or the interactive prompt. Create
+# the first operator with:  python3 run_server.py --create-operator <username>
+# which prints the token once and stores only its SHA-256 digest.
+#
+# This authenticates the CONSOLE, not the implant channel: a valid encryption.key
+# is still the only credential an implant presents, and the wire format, paths
+# and Fernet envelope are unchanged. Leave this false for a local study setup.
+operator_auth:
+  enabled: false
+  database: "operators.db"   # resolved next to this config file
+  token: null                # avoid committing a token; prefer $C2_OPERATOR_TOKEN
+
 # Persistence (Phase 1) - used by persistence modules
 persistence:
   # Linux methods

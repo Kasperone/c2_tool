@@ -155,6 +155,48 @@ class TestHelp:
         assert "prune [secs]" in out
 
 
+class TestAuthenticatedPrompt:
+    def test_prompt_carries_the_operator_name(self, monkeypatch, capsys, minimal_config):
+        """With auth on, the prompt is the only place that says who is typing.
+
+        `input()` is scripted here, so the prompt argument is what is checked.
+        """
+        seen = []
+        scripted = iter(["exit"])
+
+        def fake_input(prompt=""):
+            seen.append(prompt)
+            try:
+                return next(scripted)
+            except StopIteration:
+                raise EOFError from None
+
+        monkeypatch.setattr(builtins, "input", fake_input)
+        monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+        mgr = SessionManager()
+        mgr.register_client("deploy@box@1")
+        _operator_loop(minimal_config, mgr, None, operator="alice")
+        assert seen and seen[0] == "alice deploy@box:~$ "
+
+    def test_no_operator_means_the_old_prompt(self, monkeypatch, capsys, minimal_config):
+        seen = []
+        scripted = iter(["exit"])
+
+        def fake_input(prompt=""):
+            seen.append(prompt)
+            try:
+                return next(scripted)
+            except StopIteration:
+                raise EOFError from None
+
+        monkeypatch.setattr(builtins, "input", fake_input)
+        monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+        mgr = SessionManager()
+        mgr.register_client("deploy@box@1")
+        _operator_loop(minimal_config, mgr, None)
+        assert seen and seen[0] == "deploy@box:~$ "
+
+
 class TestAutoSwitchThreshold:
     def test_explicit_server_key_wins(self, minimal_config):
         minimal_config._data["server"]["auto_switch_quiet_seconds"] = 42

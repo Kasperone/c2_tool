@@ -8,6 +8,7 @@ from config import Config, ConfigError, ensure_config, get_port
 from config.profile_handler import load_profile, resolve_profile_name
 from c2.logging.activity_log import ActivityLog
 from c2.server.handler import C2Handler, ThreadedHTTPServer
+from c2.server.operator_auth import require_console_operator
 from c2.server.sessions import DEFAULT_PRUNE_SECONDS, SessionManager
 from c2.transport.mtls import server_ssl_context_from_config
 
@@ -23,6 +24,7 @@ def run_server(
     host: str | None = None,
     port: int | None = None,
     profile: str | None = None,
+    token: str | None = None,
 ) -> None:
     """Bind the HTTP listener, serve requests in the background, run the console in the foreground."""
     cfg = ensure_config(config)
@@ -33,6 +35,12 @@ def run_server(
 
     if not cfg.get("encryption", {}).get("key"):
         raise ConfigError("config is missing encryption.key")
+
+    # Authenticate the console before touching the filesystem or binding a port:
+    # a rejected operator should not leave a half-open listener or a fresh
+    # database behind. Off unless `operator_auth.enabled` says otherwise, so the
+    # loopback study setup is unchanged.
+    operator = require_console_operator(cfg, token=token)
 
     server_cfg = cfg.get("server") or {}
     storage = server_cfg.get("storage_dir") or "incoming"
@@ -95,6 +103,10 @@ def run_server(
     bound_host, bound_port = httpd.server_address[:2]
     suffix = ", mutual TLS required" if ssl_context else ""
     print(f"C2 server listening on {bound_host or '0.0.0.0'}:{bound_port} ({scheme}{suffix})")
+    if operator is not None:
+        print(f"Operator console authenticated as {operator}")
+        if activity_log:
+            activity_log.log_event("operator_login", f"operator={operator}")
     if activity_log:
         print(f"Activity logging to {activity_log.db_path}")
         activity_log.log_event("server_start", f"port={bound_port}")
@@ -104,7 +116,7 @@ def run_server(
     print("Operator console: type 'help' for commands; anything else is queued for the active implant.")
 
     try:
-        if _operator_loop(cfg, session_mgr, activity_log):
+        if _operator_loop(cfg, session_mgr, activity_log, operator=operator):
             # stdin closed (daemon/redirect): keep serving until interrupted.
             serve_thread.join()
     except KeyboardInterrupt:
@@ -152,7 +164,12 @@ def _auto_switch_quiet_seconds(cfg: Config, server_cfg: dict) -> float:
     return max(sleep, 0.0) * (1.0 + jitter / 100.0) * 2.0
 
 
-def _operator_loop(cfg: Config, session_mgr: SessionManager, activity_log: ActivityLog | None) -> bool:
+def _operator_loop(
+    cfg: Config,
+    session_mgr: SessionManager,
+    activity_log: ActivityLog | None,
+    operator: str | None = None,
+) -> bool:
     """Read operator input. Returns True when stdin closed, False on an explicit exit."""
     server_cfg = cfg.get("server") or {}
     input_timeout = server_cfg.get("input_timeout")
@@ -171,7 +188,10 @@ def _operator_loop(cfg: Config, session_mgr: SessionManager, activity_log: Activ
             )
         account = session_mgr.client_account or "operator"
         hostname = session_mgr.client_hostname or "server"
-        prompt = f"{account}@{hostname}:{session_mgr.active_cwd}$ " if interactive else ""
+        # With authentication on, the prompt carries who is typing; that is the
+        # only attribution the console has, since the activity log is per session.
+        who = f"{operator} " if operator else ""
+        prompt = f"{who}{account}@{hostname}:{session_mgr.active_cwd}$ " if interactive else ""
 
         if use_timeout:
             try:
