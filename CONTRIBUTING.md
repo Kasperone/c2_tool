@@ -24,7 +24,7 @@ source of truth — it declares `requires-python = ">=3.10"` and the optional ex
 ```bash
 python -m pytest -q                      # must pass; currently 395 tests, ~6s
 python -m ruff check .                   # must pass; pyflakes + E9, real defects only
-python -m compileall -q c2 config payloads run_server.py run_client.py generate_payload.py
+python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python run_server.py --port 8080         # then, in another shell:
 python run_client.py --host 127.0.0.1 --port 8080 --sleep 1
 ```

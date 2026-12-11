@@ -3,10 +3,10 @@
 HTTP-based C2 (Command and Control) framework for authorized penetration testing and
 educational use only.
 
-> **The package under `c2/` is the supported codebase.** `c2_server.py`, `c2_client.py`,
-> `settings.py` and root `encryption.py` are the original single-file version, kept for
-> reference. Do not add features to them, and do not read config from `settings.py` in
-> new code.
+> **The package under `c2/` is the supported codebase.** `legacy/` holds the original
+> single-file version (`c2_server.py`, `c2_client.py`, `settings.py`, `encryption.py`),
+> archived for reading only. Do not add features to it, and do not read config from
+> `legacy/settings.py` in new code.
 
 ## Stack
 - Python 3.10+ (`int | str` unions are used throughout)
@@ -81,6 +81,7 @@ educational use only.
 - Change the wire protocol or the Fernet payload format without a coordinated change on
   both sides
 - Modify `c2/crypto/encryption.py` except to fix a real defect — it is the security core
-- Add features to the legacy root-level scripts
+- Add features to the scripts in `legacy/` — they are archived for reading, not
+  maintained
 - Treat the `mtls:`, `domain_fronting:` or profile `data:` YAML blocks as working
   features — nothing reads them at runtime yet

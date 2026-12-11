@@ -61,10 +61,12 @@ c2_tool/
 ├── generate_payload.py       # Payload generation CLI
 ├── requirements.txt
 │
-├── c2_server.py              # (legacy) Original monolithic server
-├── c2_client.py              # (legacy) Original monolithic client
-├── encryption.py             # (legacy) Original encryption module
-└── settings.py               # (legacy) Original hardcoded settings
+└── legacy/                   # Original single-file version, archived for reading
+    ├── README.md             # What it is, why it moved, how to run it (unsupported)
+    ├── c2_server.py          # Original monolithic server (binds port 80)
+    ├── c2_client.py          # Original monolithic client
+    ├── encryption.py         # Original import-time cipher from settings.KEY
+    └── settings.py           # Original hardcoded settings
 ```
 
 ## Communication Protocol
@@ -240,6 +242,9 @@ Thread-safe via `threading.local()` connection per thread.
 - No external frameworks for server (stdlib http.server + threading)
 - aiohttp used only for multi-operator async server module
 - Each module is self-contained with a `run()` entry point
+- `legacy/` is archived reference only: do not add features there, do not read
+  config from `legacy/settings.py`, and do not wire the package to it. It stays in
+  `compileall` so it does not rot silently.
 
 ## Pitfalls
 

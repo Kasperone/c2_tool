@@ -27,7 +27,7 @@
 > | mTLS (`mtls.py`) | 🔶 **Helper code only** — builds SSL contexts, but nothing calls it; the `mtls:` config block is not read at runtime |
 > | WebSocket transport | 🔶 **Standalone module** — `run_websocket_client()` works, but `run_client.py` does not use it |
 > | Domain fronting | 🔶 **Config block only** — `domain_fronting:` is parsed and never acted on |
-> | Legacy `c2_server.py` / `c2_client.py` | ⚠️ Superseded by the package; still binds port 80 from `settings.py`, so it needs root |
+> | Legacy `c2_server.py` / `c2_client.py` | ⚠️ Archived under [`legacy/`](legacy/) — the original single-file version, kept for reading, unsupported; binds port 80 from `settings.py` so it needs root |
 >
 > The 🔶 rows are the honest gaps: that code is a reference implementation you can read
 > and learn from, not something the shipped server or client drives. See
@@ -252,14 +252,17 @@ payloads/          PyInstaller wrapper + PowerShell stager
 run_server.py      Server entry point (argparse)
 run_client.py      Client entry point (argparse)
 generate_payload.py  Payload CLI
-c2_server.py       Legacy monolithic server (superseded, port 80)
-c2_client.py       Legacy monolithic client (superseded)
-settings.py        Legacy hardcoded settings
+legacy/            The original single-file version, archived for reading
+  c2_server.py     Legacy monolithic server (binds port 80)
+  c2_client.py     Legacy monolithic client
+  settings.py      Legacy hardcoded settings
+  encryption.py    Legacy import-time cipher built from settings.KEY
 ```
 
-The package under `c2/` is the supported path. The three legacy files at the root are
-kept as the original single-file version — useful for reading the idea without any
-package structure, not for deploying.
+The package under `c2/` is the supported path. The `legacy/` directory holds the
+original single-file version — useful for reading the idea without any package
+structure, not for deploying — and [`legacy/README.md`](legacy/README.md) explains why it
+was moved out of the root.
 
 ---
 
@@ -313,7 +316,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 pip install -e ".[dev]"                        # deps + pytest + ruff
 python -m pytest -q                            # 395 tests, ~6s
 python -m ruff check .                         # pyflakes + E9: real defects only
-python -m compileall -q c2 config payloads run_server.py run_client.py generate_payload.py
+python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python3 run_server.py --port 8080              # then point a client at it
 ```
 
@@ -348,8 +351,9 @@ is built versus planned.
   read reports on the server instead (see `USER_GUIDE.md` → Activity Reports).
 - The operator console is line-at-a-time, so implant output can interleave with typing.
 - Each client start is a new session, so a restart needs `sessions` → `use <new id>`.
-- The legacy `c2_server.py` / `c2_client.py` pair still binds port 80 from `settings.py`
-  and needs root; it is superseded by the package.
+- The legacy pair is archived under `legacy/` and still binds port 80 from
+  `settings.py`, so it needs root; `legacy/README.md` explains how to run it and why it
+  is not the entry point.
 
 ---
 

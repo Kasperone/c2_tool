@@ -160,6 +160,13 @@ each `client …` prefix hands to its module.
      having it. It now uses the exit status.
    `mypy --ignore-missing-imports` still finds ~60 issues, so a type checker remains a
    follow-up and the docs no longer claim CI proves the annotations.
+7. ~~**Two implementations shipped side by side.**~~ **Fixed.** `c2_server.py`,
+   `c2_client.py`, `settings.py` and the root `encryption.py` moved to `legacy/` with a
+   `legacy/README.md` explaining they are reference material. The root no longer
+   contains a script that fails with `PermissionError` on port 80 for a non-root user,
+   and there is no longer a second config source at the top level. Verified: the four
+   files still import each other from their new home, `legacy/` is in the CI
+   `compileall` targets so it cannot rot silently, and `ruff check .` covers it too.
 
 ---
 
@@ -189,15 +196,12 @@ Still open, in priority order:
    `transport:` key that both sides read, or delete them and the dead YAML. Half-wired
    is the worst state for a teaching repo, and `mtls.py` is the biggest piece of code
    here that nothing calls.
-2. **Retire the legacy pair** — `c2_server.py` / `c2_client.py` / `settings.py` bind
-   port 80 and read a second config source. Archive them under `legacy/` or delete.
-   This is also what makes the `.cursorrules` rewrite stick.
-3. **Store `cd` results** — `/title` posts are not logged as commands, so
+2. **Store `cd` results** — `/title` posts are not logged as commands, so
    `activity_report` under-reports directory changes.
-4. **Session lifecycle** — offer `kill`/prune for dead sessions and an option to
+3. **Session lifecycle** — offer `kill`/prune for dead sessions and an option to
    auto-switch to the newest implant on registration.
 
-Do not start new modules or channels until 1 and 2 land; the tree already has 18
+Do not start new modules or channels until 1 lands; the tree already has 18
 modules and the gaps are in the core.
 
 ## Development scaffolding
