@@ -121,3 +121,46 @@ class TestGetPort:
     def test_out_of_range_raises(self, bad):
         with pytest.raises(ConfigError, match="between 0 and 65535"):
             get_port(Config({"network": {"port": 8080}}), bad)
+
+
+class TestDomainFrontingStaysRemoved:
+    """#67: the block was parsed and discarded, so it was deleted rather than wired.
+
+    Pinned because it is the kind of key that gets re-added by reflex — a config
+    block that validates cleanly and does nothing is indistinguishable from a
+    feature until someone reads the code.
+    """
+
+    def test_bundled_default_has_no_domain_fronting_block(self):
+        assert load_config().get("domain_fronting") is None
+
+    def test_the_section_is_not_validated_as_a_mapping(self):
+        from config.config import MAPPING_SECTIONS
+
+        assert "domain_fronting" not in MAPPING_SECTIONS
+
+    def test_no_module_reads_its_keys(self):
+        """A re-added block must fail this, not just go quietly unread.
+
+        Scoped to the shipping tree (`c2/`, `config/`, the entry points) — this test
+        has to name the keys to look for them, so including `tests/` would always
+        match itself.
+        """
+        import pathlib
+
+        root = pathlib.Path(__file__).resolve().parent.parent
+        keys = ("cdn_host", "real_host", "host_header")
+        offenders = []
+        for sub in ("c2", "config", "payloads"):
+            for path in (root / sub).rglob("*.py"):
+                text = path.read_text(encoding="utf-8", errors="ignore")
+                hit = [k for k in keys if k in text]
+                if hit:
+                    offenders.append(f"{path}: {hit}")
+        for name in ("run_server.py", "run_client.py", "generate_payload.py"):
+            text = (root / name).read_text(encoding="utf-8", errors="ignore")
+            hit = [k for k in keys if k in text]
+            if hit:
+                offenders.append(f"{root / name}: {hit}")
+        assert not offenders, offenders
+

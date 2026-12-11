@@ -117,13 +117,6 @@ mtls:
   client_key: null
   pinned_server_fingerprint: null  # SHA-256 of server_cert; colons/case are normalised
 
-# Domain fronting (Phase 4) — CDN redirector configuration
-# Routes callbacks through CDN edges so the real team server IP is hidden
-domain_fronting:
-  enabled: false
-  cdn_host: null  # e.g. "d1234567890.cloudfront.net"
-  real_host: null  # your actual team server hostname
-  host_header: null  # override Host header sent via CDN
 # Set to a profile name from config/profiles/ (e.g. "jquery_cdn", "amazon_cdn")
 # Set to null to use static paths from the http section above
 profile: null

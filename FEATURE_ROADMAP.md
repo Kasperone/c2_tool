@@ -43,7 +43,7 @@ otherwise.
 | 10 | SOCKS5 proxy | ✅ wired | `client socks start` → `SOCKSProxy` |
 | 11 | Data hiding in cookies/headers | ⬜ **absent** | `hide_in_headers` / `hide_in_cookies` are YAML keys with **0 Python reads** |
 | 12 | Response body shaping | ⬜ **absent** | no code |
-| 13 | **Domain fronting** | ⬜ **absent** | `cdn_host` / `real_host` / `host_header` appear in no Python file; the YAML block is parsed and discarded. [#67](https://github.com/Kasperone/c2_tool/issues/67) decides wire-or-delete |
+| 13 | **Domain fronting** | ⬜ **absent** | removed in [#67](https://github.com/Kasperone/c2_tool/issues/67): the `domain_fronting:` YAML block, its `MAPPING_SECTIONS` entry and the doc references are gone. Most CDNs now refuse a mismatched `Host`, so an implementation that only worked against a CDN you control would be the same half-wired state the block represented |
 
 ---
 
@@ -217,6 +217,17 @@ each `client …` prefix hands to its module.
     paths and Fernet envelope are exactly as before. Authenticating implants would
     change the protocol on both sides and is a separate, coordinated change.
     Default is off so a loopback study setup needs no token.
+12. ~~**Domain fronting was a config block nothing read.**~~ **Deleted.** `default.yaml`
+    carried a `domain_fronting:` block (`enabled`, `cdn_host`, `real_host`,
+    `host_header`) and `config.py` listed the section in `MAPPING_SECTIONS` so it was
+    validated as a mapping — but no Python file read a single one of its keys, so
+    `enabled: true` changed nothing. The block, the allow-list entry and the doc
+    references are gone.
+    **Why delete rather than wire:** fronting depends on a CDN honouring a `Host` header
+    that disagrees with the TLS SNI name, and most CDNs including CloudFront now refuse
+    that. An implementation would pass only against a CDN you control, which is the same
+    half-wired state in a new place. Deleting is also reversible — the config is in git
+    history — whereas a client-side code path with no honest test is not.
 
 ---
 
@@ -250,19 +261,17 @@ test suite, `pyproject.toml`, the queue fix, result linking, `LICENSE`,
 
 Still open, in priority order:
 
-1. **Wire or delete domain fronting (#67)** — mTLS landed (PR #60) and WebSocket landed
-   (PR #65), both wired behind a config block both sides read, which closed #37.
-   `domain_fronting:` is the one transport left with no Python reads: either wire it
-   (`cdn_host` / `real_host` / `host_header`) or delete it. Half-wired is the worst
-   state for a teaching repo, and this is now the only piece in that state. #67 argues
-   for deleting it: most CDNs now refuse a mismatched `Host`, so a version that only
-   works against a CDN you control is the same half-wired state again.
+Nothing. Every transport now either works or is gone: HTTP and WebSocket are both
+selectable, mTLS layers on either, and the dead domain-fronting block was deleted
+(Fixed #12). What remains is the Phase 4 backlog — the modules and channels listed as
+absent above.
 
-Do not start new modules or channels until 1 lands; the tree already has 18
-modules and the gaps are in the core.
+New channels should start from a design discussion rather than a stub: half-wired code
+is what #37 spent three PRs clearing out.
 
-Session lifecycle (the previous item 2) is done: see Fixed #2 — `kill`/`prune`,
-auto-switch, and the first-implant adoption.
+The items this section used to carry are all closed: transports (Fixed #12), session
+lifecycle (Fixed #2 — `kill`/`prune`, auto-switch, first-implant adoption) and operator
+auth (Phase 4 row 18, Fixed #11).
 
 ## Development scaffolding
 
@@ -270,7 +279,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 563 tests, ~20 s, hermetic (no network, no root) |
+| `tests/` | 566 tests, ~21 s, hermetic (no network, no root) |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, plus a loopback smoke test that asserts a session registers and a command round-trips. No type checker yet: `mypy --ignore-missing-imports` still finds ~60 issues |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]`; console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |
@@ -301,8 +310,8 @@ Limits worth knowing before designing around them:
 - **Python-only implant** — no in-memory evasion, no BOFs, no true shellcode.
 - **Transport is chosen once, from config** — `transport.type` selects `http` (default)
   or `websocket`; `mtls.enabled` independently upgrades either one to TLS. The two are
-  read once at startup, so switching mid-run needs a restart. Domain fronting is still
-  reference code.
+  read once at startup, so switching mid-run needs a restart. There is no third
+  transport: domain fronting was deleted rather than left half-wired (see Fixed #12).
 - **In-process session state** — restarting the server loses sessions and every pending
   command; only the activity DB survives.
 - **The implant channel is not authenticated** — a valid `encryption.key` is the only

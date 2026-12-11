@@ -23,15 +23,14 @@
 > | Operator console | ✅ `sessions` / `use <id>` / `kill <id>` / `prune` / `help` / `exit`, headless and TTY |
 > | Operator auth | 🔶 **Console-only, opt-in** — `operator_auth.enabled: true` requires a token before the console starts; the implant channel is unchanged (the Fernet key is still its only credential) |
 > | Clean shutdown | ✅ `client kill`, Ctrl-C, `SIGTERM` and `SIGHUP` all close the PTY and stop the SOCKS listener |
-> | Tests | ✅ 563 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
+> | Tests | ✅ 566 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
 > | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
 > | mTLS | ✅ **Wired** (opt-in) — `mtls.enabled: true` makes the server require a client certificate and the client dial `https://` with the configured CA; `pinned_server_fingerprint` pins the server cert |
 > | WebSocket transport | ✅ **Wired** (opt-in) — `transport.type: websocket` makes both sides use the persistent channel; the implant holds one connection open and the server pushes commands down it. HTTP stays bound for file transfer |
-> | Domain fronting | 🔶 **Config block only** — `domain_fronting:` is parsed and never acted on |
 > | Legacy `c2_server.py` / `c2_client.py` | ⚠️ Archived under [`legacy/`](legacy/) — the original single-file version, kept for reading, unsupported; binds port 80 from `settings.py` so it needs root |
 >
-> The 🔶 rows are the honest gaps: that code is a reference implementation you can read
-> and learn from, not something the shipped server or client drives. See
+> The 🔶 rows are the honest gaps: that part works but is narrower than the name
+> suggests, and the cell says exactly how. See
 > [`FEATURE_ROADMAP.md`](FEATURE_ROADMAP.md) for the full build-out plan.
 
 ---
@@ -354,7 +353,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 
 ```bash
 pip install -r requirements.lock.txt           # exact pins; or -e ".[dev]" for loose
-python -m pytest -q                            # 563 tests, ~20s
+python -m pytest -q                            # 566 tests, ~21s
 python -m ruff check .                         # pyflakes + E9: real defects only
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python3 run_server.py --port 8080              # then point a client at it
@@ -385,8 +384,6 @@ is built versus planned.
 
 ### Known gaps
 
-- `domain_fronting` is a config block the shipped server and client do not yet act on;
-  tracked as [#67](https://github.com/Kasperone/c2_tool/issues/67) (wire it or delete it).
 - `client report` runs `activity_report` on the implant, which has no server database;
   read reports on the server instead (see `USER_GUIDE.md` → Activity Reports).
 - The operator console is line-at-a-time, so implant output can interleave with typing.
