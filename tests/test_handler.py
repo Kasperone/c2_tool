@@ -115,3 +115,62 @@ def test_odd_paths_do_not_raise(path, minimal_config):
     handler = make_handler(path, minimal_config)
     # None of these should blow up; do_GET answers 400/404 for them.
     handler._extract_data_from_path("request")
+
+
+class TestClientKillDropsTheSession:
+    """`client kill` used to pop the name only, leaving a half-dead session (#40).
+
+    `last_seen` and any queued commands survived, so the id still appeared in
+    `sessions` (with a stale age) and could be re-selected and queued into.
+    """
+
+    def _drive(self, minimal_config, sessions, cipher, command):
+        import io
+        from urllib.parse import quote
+
+        from c2.server.handler import C2Handler as Handler
+
+        Handler.uri_map = None
+        token = cipher.encrypt(b"user@host@1").decode()
+        h = object.__new__(Handler)
+        h.path = f"/book?isbn={quote(token, safe='')}"
+        h.config = minimal_config
+        h.profile = None
+        h.session_mgr = sessions
+        h.activity_log = None
+        h._cipher = cipher
+        h.wfile = io.BytesIO()
+        h.status = None
+
+        def send_response(code, message=None):
+            h.status = code
+
+        h.send_response = send_response
+        h.end_headers = lambda: None
+        sessions.register_client("user@host@1")
+        sessions.active_session_id = 1
+        if command is not None:
+            sessions.queue_command(command)
+        h.do_GET()
+        Handler.uri_map = None
+        return h
+
+    def test_kill_removes_the_whole_session_record(self, minimal_config):
+        from c2.crypto.encryption import create_cipher
+        from c2.server.sessions import SessionManager
+
+        sessions = SessionManager()
+        self._drive(minimal_config, sessions, create_cipher("test-key"), "client kill")
+        assert sessions.sessions == {}
+        assert sessions.last_seen == {}
+        assert sessions.pending_commands == {}
+
+    def test_an_ordinary_command_leaves_the_session_registered(self, minimal_config):
+        from c2.crypto.encryption import create_cipher
+        from c2.server.sessions import SessionManager
+
+        sessions = SessionManager()
+        self._drive(minimal_config, sessions, create_cipher("test-key"), "whoami")
+        assert list(sessions.sessions) == [1]
+        assert sessions.last_seen
+

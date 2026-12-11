@@ -231,11 +231,24 @@ These are typed directly at the server prompt:
 
 | Command        | Description                                      |
 |----------------|--------------------------------------------------|
-| `sessions`     | List all connected implants with their session IDs and last-beacon age |
+| `sessions`     | List all connected implants with their session IDs, last-beacon age and queued-command count |
 | `use <id>`     | Switch to a specific implant session              |
+| `kill <id>`    | Drop a session and everything queued for it. Does **not** signal the implant — use `client kill` for that. A `kill <pid>` whose argument is not a session id is still passed to the implant as a shell command |
+| `prune [secs]` | Drop every session quiet for longer than N seconds (default 300, or `server.auto_switch_quiet_seconds` when set) and print what it removed |
 | `help` / `?`   | Show the available console commands               |
 | `exit` / `quit`| Stop the server (Ctrl-C also works)               |
 | Anything else  | Queued as a command for the active implant        |
+
+Every implant restart registers a **new** session id (`user@host@epoch`), so a
+restarted implant leaves its previous id behind. `sessions` shows how long ago each
+one beaconed; `prune` clears the dead ones in bulk, or `kill <id>` for one.
+
+Set `server.auto_switch_on_new_session: true` to make a newly registered implant the
+active session automatically when the old active one has gone quiet (quiet means no
+beacon for `server.auto_switch_quiet_seconds`, which defaults to two full jittered
+beacon intervals — about 144 s at the 60 s default). It is **off** by default so an
+operator running several implants is not moved around underneath their typing; the
+console prints a line when it does switch.
 
 ---
 

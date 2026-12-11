@@ -8,7 +8,7 @@ from config import Config, ConfigError, ensure_config, get_port
 from config.profile_handler import load_profile, resolve_profile_name
 from c2.logging.activity_log import ActivityLog
 from c2.server.handler import C2Handler, ThreadedHTTPServer
-from c2.server.sessions import SessionManager
+from c2.server.sessions import DEFAULT_PRUNE_SECONDS, SessionManager
 from c2.transport.mtls import server_ssl_context_from_config
 
 try:
@@ -55,7 +55,11 @@ def run_server(
         except (OSError, sqlite3.Error) as exc:
             raise ConfigError(f"cannot open logging database '{db_path}': {exc}") from exc
 
-    session_mgr = SessionManager(activity_log=activity_log)
+    session_mgr = SessionManager(
+        activity_log=activity_log,
+        auto_switch_on_new_session=bool(server_cfg.get("auto_switch_on_new_session", False)),
+        auto_switch_quiet_seconds=_auto_switch_quiet_seconds(cfg, server_cfg),
+    )
 
     profile_name = resolve_profile_name(profile, cfg)
     parsed_profile = None
@@ -114,6 +118,40 @@ def run_server(
             activity_log.log_event("server_stop")
 
 
+def _auto_switch_quiet_seconds(cfg: Config, server_cfg: dict) -> float:
+    """How quiet the active session must be before a new implant takes over.
+
+    Explicit `server.auto_switch_quiet_seconds` wins. Otherwise derive it from
+    the beacon: two full sleep intervals plus jitter, so a session that simply
+    has not polled yet is never considered dead. With the 60 s default that is
+    ~144 s, comfortably past the point where the console already warns.
+    """
+    explicit = server_cfg.get("auto_switch_quiet_seconds")
+    if explicit is not None:
+        try:
+            value = float(explicit)
+        except (TypeError, ValueError):
+            raise ConfigError(
+                f"server.auto_switch_quiet_seconds must be a number, got {explicit!r}"
+            ) from None
+        if value < 0:
+            raise ConfigError("server.auto_switch_quiet_seconds must not be negative")
+        return value
+
+    beacon = cfg.get("beacon") or {}
+    sleep = beacon.get("sleep_seconds", 60)
+    jitter = beacon.get("jitter_percent", 0)
+    try:
+        sleep = float(sleep)
+    except (TypeError, ValueError):
+        sleep = 60.0
+    try:
+        jitter = float(jitter)
+    except (TypeError, ValueError):
+        jitter = 0.0
+    return max(sleep, 0.0) * (1.0 + jitter / 100.0) * 2.0
+
+
 def _operator_loop(cfg: Config, session_mgr: SessionManager, activity_log: ActivityLog | None) -> bool:
     """Read operator input. Returns True when stdin closed, False on an explicit exit."""
     server_cfg = cfg.get("server") or {}
@@ -124,6 +162,13 @@ def _operator_loop(cfg: Config, session_mgr: SessionManager, activity_log: Activ
     use_timeout = bool(input_timeout and inputimeout and interactive)
 
     while True:
+        announced = session_mgr.take_auto_switch()
+        if announced is not None:
+            previous, new = announced
+            print(
+                f"  auto-switched from session {previous} to {new}: "
+                "the previous one had gone quiet (server.auto_switch_on_new_session)"
+            )
         account = session_mgr.client_account or "operator"
         hostname = session_mgr.client_hostname or "server"
         prompt = f"{account}@{hostname}:{session_mgr.active_cwd}$ " if interactive else ""
@@ -159,6 +204,8 @@ def _operator_loop(cfg: Config, session_mgr: SessionManager, activity_log: Activ
         if command in ("help", "?"):
             print("  sessions        list connected implants")
             print("  use <id>        make an implant the active session")
+            print("  kill <id>       drop a session and its queue (does not signal the implant)")
+            print(f"  prune [secs]    drop sessions quiet longer than N seconds (default {DEFAULT_PRUNE_SECONDS:.0f})")
             print("  exit            stop the server")
             print("  <anything else> queue a command for the active implant")
             continue
@@ -170,7 +217,54 @@ def _operator_loop(cfg: Config, session_mgr: SessionManager, activity_log: Activ
                 marker = " *" if sid == session_mgr.active_session_id else ""
                 age = session_mgr.seconds_since_seen(sid)
                 idle = f"  (last beacon {age:.0f}s ago)" if age is not None else ""
-                print(f"  {sid}: {client}{marker}{idle}")
+                queued = session_mgr.pending_count(sid)
+                depth = f"  [{queued} queued]" if queued else ""
+                print(f"  {sid}: {client}{marker}{idle}{depth}")
+            continue
+
+        if command.startswith("kill") and len(command.split()) == 2:
+            parts = command.split()
+            try:
+                target = int(parts[1])
+            except ValueError:
+                # `kill $(pidof foo)` and friends are shell commands; leave them alone.
+                target = None
+            if target is not None:
+                if session_mgr.kill_session(target, reason="operator kill"):
+                    print(f"Dropped session {target}")
+                    if session_mgr.sessions:
+                        print(f"Active session is now {session_mgr.active_session_id}")
+                    else:
+                        print("No sessions left")
+                    continue
+                # Not a session id, so it is almost certainly a pid: fall through
+                # and queue it for the implant rather than swallowing it.
+                print(f"No session {target}; queuing it as a shell command for the implant")
+
+        if command == "prune" or command.startswith("prune "):
+            parts = command.split()
+            if len(parts) > 2:
+                print("Usage: prune [seconds]")
+                continue
+            threshold = DEFAULT_PRUNE_SECONDS
+            if len(parts) == 2:
+                try:
+                    threshold = float(parts[1])
+                    if threshold < 0:
+                        raise ValueError
+                except ValueError:
+                    print("Usage: prune [seconds]   (a non-negative number)")
+                    continue
+            removed = session_mgr.prune(threshold)
+            if not removed:
+                print(f"Nothing to prune (no session quiet for more than {threshold:.0f}s)")
+            for sid, client, age in removed:
+                print(f"  dropped {sid}: {client} (quiet {age:.0f}s)")
+            if removed:
+                if session_mgr.sessions:
+                    print(f"Active session is now {session_mgr.active_session_id}")
+                else:
+                    print("No sessions left")
             continue
 
         if command.startswith("use "):
@@ -199,8 +293,7 @@ def _operator_loop(cfg: Config, session_mgr: SessionManager, activity_log: Activ
         elif age is not None and age > 120:
             print(f"  note: active session last beaconed {age:.0f}s ago; if the implant restarted,"
                   " run 'sessions' and 'use <new id>'")
-
-        if command.startswith("client kill"):
-            session_mgr.client_account = ""
-            session_mgr.client_hostname = ""
-            session_mgr.active_session_id = 1
+        # No special case for `client kill` here: resetting the active id would
+        # leave the command queued for a session the console no longer addresses,
+        # so it would never be delivered. The handler drops the session when the
+        # implant actually picks the command up.

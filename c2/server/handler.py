@@ -123,8 +123,9 @@ class C2Handler(BaseHTTPRequestHandler):
                 self.activity_log.log_command(session_id, command)
 
             if command.startswith("client kill"):
-                with self.session_mgr.lock:
-                    self.session_mgr.sessions.pop(session_id, None)
+                # Drop the whole record, not just the name: leaving last_seen and
+                # any queued commands behind resurrects a dead id in `sessions`.
+                self.session_mgr.kill_session(session_id, reason="client kill")
                 print(f"{account}@{hostname} has been killed.")
         else:
             self._http_response(404)
