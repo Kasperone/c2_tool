@@ -385,7 +385,8 @@ is built versus planned.
 
 ### Known gaps
 
-- `domain_fronting` is a config block the shipped server and client do not yet act on.
+- `domain_fronting` is a config block the shipped server and client do not yet act on;
+  tracked as [#67](https://github.com/Kasperone/c2_tool/issues/67) (wire it or delete it).
 - `client report` runs `activity_report` on the implant, which has no server database;
   read reports on the server instead (see `USER_GUIDE.md` → Activity Reports).
 - The operator console is line-at-a-time, so implant output can interleave with typing.
