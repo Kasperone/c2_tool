@@ -59,7 +59,7 @@ jobs:
 
       - name: Byte-compile every module
         # Catches syntax errors in files no test imports yet.
-        run: python -m compileall -q c2 config payloads run_server.py run_client.py generate_payload.py
+        run: python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 
       - name: Run tests
         run: python -m pytest -q
