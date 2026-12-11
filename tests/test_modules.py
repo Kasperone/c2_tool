@@ -59,32 +59,34 @@ USAGE_SUBSTRINGS = ("usage", "start|stop", "create", "server|operator", "<host>"
 def bare_output() -> dict[str, object]:
     """`run([])` for every module, computed once.
 
-    Some modules do real work when called bare — `privesc_detect` walks SUID
-    binaries, `enum_local` shells out. `host_discovery` would ping-sweep the
-    /24 this machine sits on, which a unit suite must not do, so its network
-    probes are stubbed here. The stubbing is deliberate: the suite is hermetic,
-    and the live sweep is exercised by hand and by the loopback smoke test.
-    """
-    host_discovery = _load("host_discovery")
-    original = {
-        name: getattr(host_discovery, name)
-        for name in ("_arp_discovery", "_icmp_discovery")
-        if hasattr(host_discovery, name)
-    }
-    for name in original:
-        setattr(host_discovery, name, lambda *a, **k: "  (network probe stubbed in tests)")
+    Some modules do real work when called bare: `privesc_detect` runs
+    `find / -perm -4000` and `sudo -l`, `enum_local` shells out, `host_discovery`
+    ping-sweeps the /24 this machine sits on. A unit suite must not do any of
+    that — it is slow (50 s on a CI runner versus 5 s here) and it touches the
+    network. `subprocess.run` is therefore replaced for the duration of the
+    sweep, so every module still runs its real argument handling and returns a
+    real string, but no external command executes.
 
-    out: dict[str, object] = {}
+    Only the bare call is stubbed. Each module's own behaviour is exercised
+    normally elsewhere in this file and in `tests/test_lint_regressions.py`.
+    """
+    import subprocess
+
+    def _no_external_commands(*args, **kwargs):
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    original_run = subprocess.run
+    subprocess.run = _no_external_commands
     try:
+        out: dict[str, object] = {}
         for module in RUN_MODULES:
             try:
                 out[module] = _load(module).run([])
             except BaseException as exc:  # noqa: BLE001 - reported as a failure below
                 out[module] = exc
+        return out
     finally:
-        for name, fn in original.items():
-            setattr(host_discovery, name, fn)
-    return out
+        subprocess.run = original_run
 
 
 def _load(name: str):

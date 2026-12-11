@@ -140,7 +140,8 @@ each `client …` prefix hands to its module.
    runs `ruff check` with the pyflakes rules (`F`) plus `E9` — undefined names, unused
    imports, unused locals, broken `%`-format strings, shadowed imports. Cosmetic rules
    stay off and `ruff format` is not run. Turning it on first time found 72 findings,
-   four of which were real defects:
+   four of which were real defects; checking the cleaned output by hand found two more
+   of the same kind (output parsed as if it were data):
    - `ad_enum._enum_domain()` did `"nltest /dclist:%windom%" % …`, which raises
      `ValueError: unsupported format character 'w'` on **every** Windows host, so the
      domain-controller lookup never ran.
@@ -151,6 +152,12 @@ each `client …` prefix hands to its module.
      regardless; it now refuses with `0x05 0xFF` when no-auth was not offered.
    - `webcam_capture` imported numpy/PIL purely to check they existed, and had an
      unreachable branch that always returned "requires a camera library".
+   - `webcam list` ran `fswebcam --list-devices 2>&1`, and its filter matched the
+     substring "found", so on a host without fswebcam it printed
+     `/bin/sh: 1: fswebcam: not found` as an available camera.
+   - `enum_local` string-matched the output of `sudo -n true 2>&1` to decide whether
+     the user had passwordless sudo, so a host with no sudo at all was reported as
+     having it. It now uses the exit status.
    `mypy --ignore-missing-imports` still finds ~60 issues, so a type checker remains a
    follow-up and the docs no longer claim CI proves the annotations.
 
