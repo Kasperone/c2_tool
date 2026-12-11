@@ -250,10 +250,11 @@ test suite, `pyproject.toml`, the queue fix, result linking, `LICENSE`,
 
 Still open, in priority order:
 
-1. **Wire the remaining two transports** — mTLS landed (stage 1 of #37). WebSocket
-   (stage 2) and domain fronting (stage 3) are still reference code. Wire them behind
-   config both sides read, or delete the dead YAML; half-wired is the worst state for a
-   teaching repo.
+1. **Domain fronting is the last transport left in #37** — mTLS landed (PR #60) and
+   WebSocket landed (PR #65), both wired behind a config block both sides read.
+   `domain_fronting:` is still a YAML block with no Python reads: either wire it
+   (`cdn_host` / `real_host` / `host_header`) or delete it. Half-wired is the worst
+   state for a teaching repo, and this is now the only piece in that state.
 
 Do not start new modules or channels until 1 lands; the tree already has 18
 modules and the gaps are in the core.
@@ -296,8 +297,10 @@ handler never blocks on `input()`, SQLite logging, and a plugin directory.
 Limits worth knowing before designing around them:
 
 - **Python-only implant** — no in-memory evasion, no BOFs, no true shellcode.
-- **Transport is chosen once, from config** — currently HTTP or mTLS (stage 1 of #37).
-  WebSocket and domain fronting are still reference code.
+- **Transport is chosen once, from config** — `transport.type` selects `http` (default)
+  or `websocket`; `mtls.enabled` independently upgrades either one to TLS. The two are
+  read once at startup, so switching mid-run needs a restart. Domain fronting is still
+  reference code.
 - **In-process session state** — restarting the server loses sessions and every pending
   command; only the activity DB survives.
 - **The implant channel is not authenticated** — a valid `encryption.key` is the only
