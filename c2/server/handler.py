@@ -151,20 +151,37 @@ class C2Handler(BaseHTTPRequestHandler):
         self._init_uri_map()
 
         if self._match_path("response"):
-            data = self._handle_post_data("response")
-            print(data)
-            sid = self.session_mgr.active_session_id
-            if self.activity_log:
-                # Attach to the command that produced it. The wire protocol carries
-                # no id, so the log matches the most recent output-less command for
-                # this session; a spontaneous POST falls back to its own row.
-                if not self.activity_log.attach_output(sid, data):
-                    self.activity_log.log_command(sid, "", output=data)
+            self._record_output("response")
         elif self._match_path("cwd_response"):
-            self.session_mgr.active_cwd = self._handle_post_data("cwd_response")
+            # `cd` answers on its own endpoint: still update the operator prompt,
+            # but record it too, or the engagement log silently loses every
+            # directory change (#39).
+            new_cwd = self._handle_post_data("cwd_response")
+            self.session_mgr.active_cwd = new_cwd
+            self._log_response(new_cwd)
         else:
             print(f"{self.client_address[0]} accessed {self.path} via POST")
             self._http_response(404)
+
+    def _record_output(self, request_type: str) -> None:
+        """Read a response POST, print it, and pair it with its command row."""
+        data = self._handle_post_data(request_type)
+        print(data)
+        self._log_response(data)
+
+    def _log_response(self, data: str) -> None:
+        """Attach output to the command that produced it.
+
+        The wire protocol carries no id, so the log matches the most recent
+        output-less command for this session; a spontaneous POST falls back to its
+        own row. `cd` is the same shape: the command row was written when the
+        command was dequeued, so the `/title` POST pairs with it 1:1.
+        """
+        if not self.activity_log:
+            return
+        sid = self.session_mgr.active_session_id
+        if not self.activity_log.attach_output(sid, data):
+            self.activity_log.log_command(sid, "", output=data)
 
     def do_PUT(self):
         self._init_uri_map()

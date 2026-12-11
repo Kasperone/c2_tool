@@ -123,9 +123,9 @@ each `client …` prefix hands to its module.
    resolves the same way, so the writer and the reader agree. Verified live: a server
    started from `/tmp/v45/elsewhere` with a config in `/tmp/v45/cfg` wrote
    `/tmp/v45/cfg/c2_activity.db`, and `activity_report.run(['commands'])` from
-   `/tmp/v45/elsewhere` reported the command. Still under-reports: `cd` responses go to
-   `/title` and are not stored as commands at all, and `client report` runs the module
-   on the implant, which has no server database.
+   `/tmp/v45/elsewhere` reported the command. Still under-reported at the time because
+   `cd` responses go to `/title`; that was fixed separately (see item 7). `client
+   report` also runs the module on the implant, which has no server database.
 5. ~~**The dispatcher mangled module arguments.**~~ **Fixed.** Five `client …` branches
    sliced the command at a hardcoded offset that did not match their prefix, so
    `client clipboard status` reached the module as `['rd', 'status']` and quietly
@@ -167,6 +167,19 @@ each `client …` prefix hands to its module.
    and there is no longer a second config source at the top level. Verified: the four
    files still import each other from their new home, `legacy/` is in the CI
    `compileall` targets so it cannot rot silently, and `ruff check .` covers it too.
+8. ~~**`cd` results were never attached, and that corrupted later rows.**~~ **Fixed.**
+   The premise in the issue was slightly off: the `cd` command *did* get a row (written
+   on dequeue), but the `/title` POST never attached its result. That left the row
+   permanently output-less, so `attach_output()` paired the **next** command's output
+   with it. Driving `cd /tmp` then `echo after-cd` on the previous code produced
+   `('cd /tmp', 'after-cd\n')` and `('echo after-cd', '')` — wrong output on the wrong
+   command, which is worse than a missing row. `do_POST` now records the `/title`
+   branch the same way it records a normal response, so the two pair 1:1 and every
+   command keeps its own output:
+
+       (1, 'cd /tmp',      '/tmp')
+       (2, 'echo after-cd', 'after-cd\n')
+       (3, 'cd /var',      '/var')
 
 ---
 
@@ -196,9 +209,7 @@ Still open, in priority order:
    `transport:` key that both sides read, or delete them and the dead YAML. Half-wired
    is the worst state for a teaching repo, and `mtls.py` is the biggest piece of code
    here that nothing calls.
-2. **Store `cd` results** — `/title` posts are not logged as commands, so
-   `activity_report` under-reports directory changes.
-3. **Session lifecycle** — offer `kill`/prune for dead sessions and an option to
+2. **Session lifecycle** — offer `kill`/prune for dead sessions and an option to
    auto-switch to the newest implant on registration.
 
 Do not start new modules or channels until 1 lands; the tree already has 18
@@ -210,7 +221,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 395 tests, ~6 s, hermetic (no network, no root) |
+| `tests/` | 403 tests, ~6 s, hermetic (no network, no root) |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, plus a loopback smoke test that asserts a session registers and a command round-trips. No type checker yet: `mypy --ignore-missing-imports` still finds ~60 issues |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]`; console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |

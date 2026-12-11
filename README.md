@@ -14,7 +14,7 @@
 > | Server binds and serves | ✅ `python run_server.py --port 8080`; TCP connect confirmed |
 > | Client beacon loop | ✅ Session registers, commands dispatch, output posts back |
 > | Fernet encryption | ✅ Both directions; a key mismatch now says so instead of hanging |
-> | Shell exec / `cd` | ✅ Including cwd tracking on `/title` |
+> | Shell exec / `cd` | ✅ Including cwd tracking and command-result logging on `/title` |
 > | File transfer | ✅ `client download` and `client upload` verified with distinct paths |
 > | Malleable profiles | ✅ `--profile jquery_cdn` and `$C2_PROFILE`; URIs, header rotation |
 > | Beacon jitter | ✅ ±jitter% sleep between polls |
@@ -22,7 +22,7 @@
 > | Command queue | ✅ FIFO per session, multiple commands queue in order (console shows queue depth) |
 > | Operator console | ✅ `sessions` / `use <id>` / `help` / `exit`, headless and TTY |
 > | Clean shutdown | ✅ `client kill`, Ctrl-C, `SIGTERM` and `SIGHUP` all close the PTY and stop the SOCKS listener |
-> | Tests | ✅ 395 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
+> | Tests | ✅ 403 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
 > | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
 > | mTLS (`mtls.py`) | 🔶 **Helper code only** — builds SSL contexts, but nothing calls it; the `mtls:` config block is not read at runtime |
 > | WebSocket transport | 🔶 **Standalone module** — `run_websocket_client()` works, but `run_client.py` does not use it |
@@ -90,9 +90,10 @@ and asks `SessionManager.dequeue_command()` for anything the operator queued. It
 the body, dispatches it — shell commands go through `run_shell_command()`
 (`c2/client/commands.py`) — and posts the result back via `post_output()` as
 `POST /inventory` with form field `index=<token>`, which `C2Handler.do_POST()` hands to
-`_handle_post_data()` to decrypt, print, and record with `ActivityLog.log_command()`.
-`cd` answers on `/title` instead, which is how the operator prompt tracks the working
-directory.
+`_handle_post_data()` to decrypt, print, and pair with its command row via
+`ActivityLog.attach_output()`. `cd` answers on `/title` instead, which is how the
+operator prompt tracks the working directory — and that path records the result the same
+way, so directory changes are in the `commands` table too.
 
 ---
 
@@ -314,7 +315,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 
 ```bash
 pip install -e ".[dev]"                        # deps + pytest + ruff
-python -m pytest -q                            # 395 tests, ~6s
+python -m pytest -q                            # 403 tests, ~6s
 python -m ruff check .                         # pyflakes + E9: real defects only
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python3 run_server.py --port 8080              # then point a client at it
