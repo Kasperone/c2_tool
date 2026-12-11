@@ -285,7 +285,7 @@ which exposes `persist_cron()` / `persist_systemd()` / `persist_registry_run()` 
 | Reconnaissance | `enum_local`, `host_discovery`, `privesc_detect`, `ad_enum`, `portscan` |
 | Collection | `screenshot`, `keylogger`, `clipboard_monitor`, `credharvest`, `browser_cookies`, `webcam_capture` |
 | Access & movement | `persistence`, `rportfwd`, `p2p_pivot`, `socks_proxy` (transport) |
-| Channels | `dns_tunnel`, `multi_op` |
+| Channels | `dns_tunnel`, `multi_op` (standalone lab server — separate sessions) |
 | Operator tooling | `scripting_api` (aliases), `activity_report` (engagement reports) |
 
 Being honest about the edges: several modules are Linux-first, `keylogger` needs root or

@@ -40,7 +40,7 @@ c2_tool/
 │   │   ├── persistence.py    # cron, systemd, registry Run, scheduled tasks
 │   │   ├── p2p_pivot.py      # PivotNode: TCP chaining between implants
 │   │   ├── dns_tunnel.py     # DNSTunnelServer/Client: TXT record tunnel
-│   │   ├── multi_op.py         # AsyncC2Server (aiohttp) + OperatorAuth (SQLite)
+│   │   ├── multi_op.py         # AsyncC2Server (aiohttp) + OperatorAuth — standalone lab server
 │   │   ├── enum_local.py     # Local recon: OS, user, network, processes, security products
 │   │   ├── browser_cookies.py  # Session cookie theft: Chrome, Firefox, Edge, Brave
 │   │   ├── clipboard_monitor.py  # Clipboard read, credential detection, watch mode
@@ -121,8 +121,8 @@ Every client-side command is prefixed with `client`:
 | `client p2p create_leaf <name> <pivot_host> <port>` | P2P leaf node |
 | `client dns server start <domain> <key>` | DNS tunnel server |
 | `client dns client query <domain> <key> <sid> <data>` | DNS tunnel client |
-| `client multiop server start [host] [port]` | Async multi-operator server |
-| `client multiop operator create <username>` | Create operator token |
+| `client multiop server start [host] [port]` | Standalone async lab server — separate from the team server; blocks the implant, see `USER_GUIDE.md` |
+| `client multiop operator create <username>` | Create operator token (standalone server only) |
 | `client module <name> [args...]` | Execute arbitrary module |
 | `cd <dir>` | Change directory (no prefix) |
 | `<any other text>` | Shell command (no prefix) |
@@ -243,7 +243,8 @@ Thread-safe via `threading.local()` connection per thread.
   this file should make.
 - YAML for config (never Python constants)
 - No external frameworks for server (stdlib http.server + threading)
-- aiohttp used only for multi-operator async server module
+- aiohttp is used only by `multi_op`, a standalone lab server that shares nothing with
+  `c2/server/server.py` — do not describe it as multi-operator on the team server
 - Each module is self-contained with a `run()` entry point
 - `legacy/` is archived reference only: do not add features there, do not read
   config from `legacy/settings.py`, and do not wire the package to it. It stays in
