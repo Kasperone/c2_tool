@@ -797,64 +797,77 @@ http:
 
 ## 12. Mutual TLS (mTLS)
 
-> ⚠️ **Not wired up yet.** `c2/transport/mtls.py` can generate CAs/certs and build
-> `ssl.SSLContext` objects, and `config/default.yaml` has an `mtls:` block — but
-> `run_server.py` and `run_client.py` never read that block or call those helpers.
-> Setting `mtls.enabled: true` today changes nothing: traffic stays plain HTTP with
-> Fernet on the payload. This section documents the intended setup for when the
-> transport is connected.
+Encrypted transport with certificate pinning: the network traffic itself is TLS-encrypted,
+not just the Fernet payload inside it. With mTLS on, an attacker who has stolen the
+Fernet key still cannot talk to the server without a certificate signed by your CA, and
+the client refuses a server whose certificate is not the pinned one.
 
-For encrypted transport with certificate pinning (the network traffic itself is
-TLS-encrypted, not just the payload data).
+**Opt-in and off by default.** With `mtls.enabled: false` (the shipped default) both
+sides speak plain HTTP exactly as before. Setting it to `true` switches the server to
+`https` with `CERT_REQUIRED` and the client to an `https://` session. The payload format
+is unchanged either way — same Fernet envelope, same paths, same commands.
 
 ### Step 1: Generate Certificates
 
-You need `openssl` installed. Generate a CA, server cert, and client cert:
+You need `openssl` on PATH. One call generates the CA plus both leaf certificates,
+with the subjectAltName entries that modern verification requires:
 
 ```bash
-# Generate CA
-openssl genrsa -out ca.key 4096
-openssl req -new -x509 -days 365 -key ca.key -out ca.crt -subj "/CN=C2-CA"
-
-# Generate server cert
-openssl genrsa -out server.key 2048
-openssl req -new -key server.key -out server.csr -subj "/CN=c2server.local"
-openssl x509 -req -days 365 -in server.csr -CA ca.crt -CAkey ca.key \
-  -CAcreateserial -out server.crt
-
-# Generate client cert
-openssl genrsa -out client.key 2048
-openssl req -new -key client.key -out client.csr -subj "/CN=c2client"
-openssl x509 -req -days 365 -in client.csr -CA ca.crt -CAkey ca.key \
-  -CAcreateserial -out client.crt
+python3 -c "
+from c2.transport import mtls
+certs = mtls.setup_certs('.', 'localhost', subject_alt_names=['localhost', '127.0.0.1'])
+print('pin this fingerprint:', certs['server_fingerprint'])
+"
 ```
 
+That writes `ca.crt`, `ca.key`, `localhost.server.crt`, `localhost.server.key`,
+`c2client.crt` and `c2client.key` (plus the `ca.srl` serial file openssl keeps).
+
+**Pass the names your client will dial** as `subject_alt_names`. A certificate whose only
+identity is the legacy `CN=` fails hostname verification against `https://127.0.0.1` with
+an "IP address mismatch" that looks like a code bug rather than a certificate problem.
+`server_hostname` (the second argument) is the CN.
+
+> Leaf keys are 2048-bit on purpose: OpenSSL 3.0 rejects 1024-bit keys outright with
+> `EE_KEY_TOO_SMALL`. The CA is 4096-bit.
+
 ### Step 2: Configure mTLS
+
+Turn it on in the config both sides read:
 
 ```yaml
 mtls:
   enabled: true
   ca_cert: "ca.crt"
   ca_key: "ca.key"
-  server_cert: "server.crt"
-  server_key: "server.key"
-  client_cert: "client.crt"
-  client_key: "client.key"
-  pinned_server_fingerprint: "SHA256_FINGERPRINT_HERE"
+  server_cert: "localhost.server.crt"
+  server_key: "localhost.server.key"
+  client_cert: "c2client.crt"
+  client_key: "c2client.key"
+  pinned_server_fingerprint: "9d04...b3224"   # from setup_certs, or `openssl x509 -fingerprint -sha256`
 ```
 
-Get the fingerprint:
-
-```bash
-openssl x509 -in server.crt -noout -fingerprint -sha256
-```
+Relative paths resolve against the config file's directory, the same rule as
+`logging.database`, so certificates can live beside the config. The fingerprint may keep
+its colons and capitals — it is normalised — but it must be the SHA-256 **of the server
+certificate**, not the CA.
 
 ### Step 3: Distribute Certificates
 
-- Server needs: `ca.crt`, `server.crt`, `server.key`
-- Implant needs: `ca.crt`, `client.crt`, `client.key`
+- Server needs: `ca.crt`, the server certificate and key.
+- Implant needs: `ca.crt`, the client certificate and key, and the pinned fingerprint.
 
-Both sides verify each other's certificate against the CA, preventing MITM attacks.
+Both sides verify each other against the CA, so a client without a certificate is refused
+during the handshake and never reaches the HTTP handler. The pin is a second lock: even a
+certificate signed by your CA is rejected if its fingerprint is not the one configured.
+
+### What is not covered
+
+- **mTLS and `http.proxy` cannot be combined.** A TLS-terminating proxy would drop both
+  the client certificate and the pin, so the client refuses to start rather than silently
+  downgrading. Pick one.
+- There is no certificate rotation or revocation: rotating means regenerating the leaves,
+  updating both configs and the pin, then restarting both sides.
 
 ---
 
