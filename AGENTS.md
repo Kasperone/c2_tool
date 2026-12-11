@@ -77,7 +77,7 @@ c2_tool/
 | Client→Server | GET | `/author?name=<filepath>` | Download file |
 | Client→Server | PUT | `/reviews/<filename>` | Upload file |
 | Client→Server | POST | `/inventory` | Command output |
-| Client→Server | POST | `/title` | CWD update |
+| Client→Server | POST | `/title` | CWD update (also recorded as a command result) |
 
 Paths are overridden by malleable profiles (`config/profiles/*.yaml`).
 With a profile active, URIs look like `/ajax/libs/jquery/3.7.1/jquery.min.js?v=abc123`.
@@ -223,7 +223,10 @@ scripting_api, activity_report
 - `commands` — session_id, timestamp, command, output, status. One row per command:
   `log_command()` returns its row id and `attach_output()` fills in the output on that
   same row (matching the oldest unanswered command for the session, since commands
-  dequeue FIFO and the wire format carries no id)
+  dequeue FIFO and the wire format carries no id). Both POST endpoints go through
+  `C2Handler._log_response()`; a `cd` answers on `/title`, and if that POST were not
+  recorded the row would stay output-less and the next response would pair with it,
+  silently shifting every later result onto the wrong command.
 - `events` — session_id, timestamp, event_type, detail
 
 Thread-safe via `threading.local()` connection per thread.
