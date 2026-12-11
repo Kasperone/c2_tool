@@ -5,12 +5,10 @@ Cookies can be replayed directly without needing plaintext passwords.
 
 import os
 import sys
-import json
 import sqlite3
 import shutil
 import tempfile
 import base64
-from typing import Optional
 
 
 def run(args: list[str]) -> str:
@@ -74,31 +72,16 @@ def harvest_all(domain_filter: str = None) -> str:
 
 
 def _decrypt_chrome_cookie_linux(encrypted_value: bytes) -> str:
-    """Decrypt Chrome cookie on Linux (uses libsecret/keyring)."""
-    try:
-        # Chrome on Linux uses a hardcoded key derived from "peanuts"
-        # Actual key is in ~/.config/google-chrome/Local State or derived from keyring
-        key = b"peanuts"
-        
-        # Try to get the actual key from keyring
-        try:
-            import secretstorage
-            bus = secretstorage.dbus_init()
-            collection = secretstorage.get_default_collection(bus)
-            for item in collection.get_all_items():
-                if item.get_label() in ("Chrome Safe Storage", "Chromium Safe Storage"):
-                    key = item.get_secret()
-                    break
-        except (ImportError, Exception):
-            pass
-        
-        # Chrome uses AES-128-CBC with PBKDF2
-        # For simplicity, return base64-encoded encrypted value
-        # Full decryption would require cryptography library
-        return base64.b64encode(encrypted_value).decode()
-    
-    except Exception:
-        return base64.b64encode(encrypted_value).decode()
+    """Return a Chrome cookie value from Linux.
+
+    Chrome derives its cookie key from the keyring (or the hardcoded "peanuts"
+    fallback) and encrypts with AES-128-CBC + PBKDF2. That derivation is not
+    implemented here, so the value comes back base64-encoded rather than
+    decrypted. Returning the blob is honest; the previous version looked up the
+    keyring secret and then discarded it, which made the function appear to
+    decrypt.
+    """
+    return base64.b64encode(encrypted_value).decode()
 
 
 def _decrypt_chrome_cookie_windows(encrypted_value: bytes) -> str:

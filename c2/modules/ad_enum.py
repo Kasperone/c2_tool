@@ -5,11 +5,8 @@ Usage:
     ad_enum [all|domain|users|groups|computers|gpo|trusts|acl]
 """
 
-import os
 import sys
 import subprocess
-import re
-from typing import Optional
 
 
 def run(args: list[str]) -> str:
@@ -100,8 +97,10 @@ def _enum_domain() -> str:
         if domain:
             lines.append(f"  {domain.strip()}")
 
-        # Get domain controller
-        dc = _run_cmd("nltest /dclist:%windom%" % _run_cmd("echo %USERDNSDOMAIN%", shell=True), shell=True)
+        # Get domain controller. cmd.exe expands %USERDNSDOMAIN% itself, so the
+        # command is passed through literally — formatting it in Python raised
+        # `ValueError: unsupported format character 'w'` on every Windows host.
+        dc = _run_cmd("nltest /dclist:%USERDNSDOMAIN%", shell=True)
         if not dc:
             dc = _run_cmd("set logonserver", shell=True)
         if dc:
@@ -138,7 +137,7 @@ def _enum_users() -> str:
     # Get all domain users via dsquery
     users = _run_cmd("dsquery user -limit 0 2>&1", shell=True)
     if users and "dsquery" in users:
-        lines.append(f"  Domain users (via dsquery):")
+        lines.append("  Domain users (via dsquery):")
         for line in users.split("\n"):
             if line.strip().startswith("CN="):
                 cn = line.strip().split("CN=")[1].split(",")[0]

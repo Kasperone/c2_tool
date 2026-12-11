@@ -8,7 +8,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
 from payloads.generator import generate_ps_shellcode, generate_ps_stager
 

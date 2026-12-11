@@ -22,7 +22,7 @@
 > | Command queue | ✅ FIFO per session, multiple commands queue in order (console shows queue depth) |
 > | Operator console | ✅ `sessions` / `use <id>` / `help` / `exit`, headless and TTY |
 > | Clean shutdown | ✅ `client kill`, Ctrl-C, `SIGTERM` and `SIGHUP` all close the PTY and stop the SOCKS listener |
-> | Tests | ✅ 374 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
+> | Tests | ✅ 395 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
 > | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
 > | mTLS (`mtls.py`) | 🔶 **Helper code only** — builds SSL contexts, but nothing calls it; the `mtls:` config block is not read at runtime |
 > | WebSocket transport | 🔶 **Standalone module** — `run_websocket_client()` works, but `run_client.py` does not use it |
@@ -310,15 +310,22 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 ## 🛠 Development
 
 ```bash
-pip install -e ".[dev]"                        # deps + pytest
-python -m pytest -q                            # 374 tests, ~5s
+pip install -e ".[dev]"                        # deps + pytest + ruff
+python -m pytest -q                            # 395 tests, ~6s
+python -m ruff check .                         # pyflakes + E9: real defects only
 python -m compileall -q c2 config payloads run_server.py run_client.py generate_payload.py
 python3 run_server.py --port 8080              # then point a client at it
 ```
 
-CI runs the tests on Python 3.10 and 3.12, then a loopback smoke test that asserts a
-session registers and a command round-trips. Read [CONTRIBUTING.md](CONTRIBUTING.md)
-before opening a PR.
+CI runs `ruff` (pyflakes and `E9` only — undefined names, unused imports and locals,
+broken `%`-format strings), the tests on Python 3.10 and 3.12, then a loopback smoke
+test that asserts a session registers and a command round-trips. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
+
+`ruff` is a defect gate, not a style verdict: no import sorting, no pyupgrade, no
+line-length rules, and `ruff format` is not run. A type checker is **not** wired up yet —
+`mypy --ignore-missing-imports` still finds around sixty issues, so the annotations are
+a convention rather than something CI proves.
 
 Conventions worth respecting, because the codebase depends on them:
 
@@ -359,6 +366,5 @@ is built versus planned.
 
 ## 📜 License
 
-No license file is included yet, so this repository is all-rights-reserved by default.
-If you intend to reuse it, open an issue and pick one (MIT is the obvious fit for a
-teaching repo). Educational use only either way — see the legal box at the top.
+MIT — see [`LICENSE`](LICENSE). Educational use only either way — see the legal box at
+the top.

@@ -4,9 +4,7 @@ from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 import os
 from os import path
 from c2.crypto.encryption import create_cipher
-from c2.server.sessions import SessionManager
 from config import ConfigError
-from config.profile_handler import load_profile, build_uri, build_request_headers
 
 # Fallback when server.max_upload_bytes is absent or unusable. 64 MiB is generous
 # for an implant upload and small enough that a hostile Content-Length cannot OOM

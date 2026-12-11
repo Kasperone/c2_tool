@@ -1,5 +1,4 @@
 """URI building, header rotation and profile loading."""
-import os
 
 import pytest
 

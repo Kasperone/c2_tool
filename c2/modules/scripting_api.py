@@ -11,11 +11,7 @@ Usage:
 """
 
 import os
-import sys
 import subprocess
-import json
-import time
-from typing import Optional
 
 
 def run(args: list[str]) -> str:

@@ -8,8 +8,6 @@ Usage:
 import os
 import sys
 import subprocess
-import re
-from typing import Optional
 
 
 def run(args: list[str]) -> str:
@@ -63,7 +61,6 @@ def _check_suid() -> str:
     if sys.platform != "linux":
         return "SUID check only supported on Linux"
 
-    lines = []
     findings = []
 
     # Common privesc SUID binaries
@@ -237,6 +234,9 @@ def _check_kernel_privesc() -> str:
     found_vulns = []
     for name, cve, version_range in kernel_vulns:
         # Check if the kernel version range might be vulnerable
-        lines.append(f"  [!] {name} ({cve}): {version_range}")
+        found_vulns.append(f"  [!] {name} ({cve}): {version_range}")
+
+    if found_vulns:
+        lines.extend(found_vulns)
 
     return "\n".join(lines) if lines else "  No kernel privesc vectors found"

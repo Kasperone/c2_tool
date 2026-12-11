@@ -8,7 +8,6 @@ import sys
 import subprocess
 import tempfile
 import base64
-from typing import Optional
 
 
 def capture_screenshot(output_path: str = None) -> str:

@@ -1,6 +1,6 @@
 # C2 Tool — Feature Status & Roadmap
 
-> Audited 2026-12-09 against `main` @ `3d5e1be`. Every status below was checked by
+> Audited 2026-12-10 against `main`. Every status below was checked by
 > counting callers in the tree, not by reading intent. Symbols that exist but that
 > nothing calls are marked **library-only** — they are reference implementations you
 > can read, not features the shipped server or client drives.
@@ -63,7 +63,7 @@ All dispatched from `c2/client/client.py` and reachable from the operator consol
 | `clipboard_monitor` | `client clipboard` | |
 | `host_discovery` | `client host_discovery` | |
 | `privesc_detect` | `client privesc` | |
-| `webcam_capture` | `client webcam` | needs `opencv`, not in requirements |
+| `webcam_capture` | `client webcam` | needs `opencv-python`, which is the `[webcam]` extra, not a core dependency |
 | `ad_enum` | `client ad_enum` | |
 | `scripting_api` | `client alias` / `client exec` | |
 | `activity_report` | `client report` | limited: see the logging gap below |
@@ -98,7 +98,7 @@ each `client …` prefix hands to its module.
 
 ---
 
-## Fixed on this branch
+## Fixed
 
 1. ~~**One command per session, silently.**~~ **Fixed.** `pending_commands` now holds
    a FIFO list under the session lock; `queue_command()` returns the resulting depth and
@@ -136,6 +136,30 @@ each `client …` prefix hands to its module.
    slice expressions. Verified live: `client clipboard status` → "Watch: stopped",
    `client privesc suid` → the SUID list, and
    `client alias create` → `client alias list` → `client exec greet` round-trips.
+6. ~~**Nothing enforced the annotations or caught dead code.**~~ **Partly fixed.** CI now
+   runs `ruff check` with the pyflakes rules (`F`) plus `E9` — undefined names, unused
+   imports, unused locals, broken `%`-format strings, shadowed imports. Cosmetic rules
+   stay off and `ruff format` is not run. Turning it on first time found 72 findings,
+   four of which were real defects; checking the cleaned output by hand found two more
+   of the same kind (output parsed as if it were data):
+   - `ad_enum._enum_domain()` did `"nltest /dclist:%windom%" % …`, which raises
+     `ValueError: unsupported format character 'w'` on **every** Windows host, so the
+     domain-controller lookup never ran.
+   - `privesc_detect._check_kernel_privesc()` accumulated its CVE findings into a
+     `found_vulns` list it then ignored (the same strings were also appended to `lines`,
+     so the report happened to be correct). Dead code, now the only path.
+   - `socks_proxy` read the client's offered auth methods and then answered "no auth"
+     regardless; it now refuses with `0x05 0xFF` when no-auth was not offered.
+   - `webcam_capture` imported numpy/PIL purely to check they existed, and had an
+     unreachable branch that always returned "requires a camera library".
+   - `webcam list` ran `fswebcam --list-devices 2>&1`, and its filter matched the
+     substring "found", so on a host without fswebcam it printed
+     `/bin/sh: 1: fswebcam: not found` as an available camera.
+   - `enum_local` string-matched the output of `sudo -n true 2>&1` to decide whether
+     the user had passwordless sudo, so a host with no sudo at all was reported as
+     having it. It now uses the exit status.
+   `mypy --ignore-missing-imports` still finds ~60 issues, so a type checker remains a
+   follow-up and the docs no longer claim CI proves the annotations.
 
 ---
 
@@ -145,6 +169,11 @@ each `client …` prefix hands to its module.
 2. **Each client start is a new session** (`user@host@epoch`). After a restart the dead
    id stays active; the console shows last-beacon age and warns after 120 s, but there
    is no auto-switch or prune.
+3. **`browser_cookies` does not decrypt on Linux or macOS.** The Windows path uses DPAPI;
+   the Linux path now says so explicitly instead of looking up a keyring secret and
+   discarding it. Cookie values come back base64-encoded.
+4. **No type checker in CI.** `mypy --ignore-missing-imports` reports about sixty
+   findings, mostly the handler's class-attribute assignments and `Config` unions.
 
 ---
 
@@ -177,8 +206,8 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 374 tests, ~5 s, hermetic (no network, no root) |
-| CI | `.github/workflows/tests.yml` — pytest on 3.10 and 3.12, `compileall`, plus a loopback smoke test that asserts a session registers and a command round-trips |
+| `tests/` | 395 tests, ~6 s, hermetic (no network, no root) |
+| CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, plus a loopback smoke test that asserts a session registers and a command round-trips. No type checker yet: `mypy --ignore-missing-imports` still finds ~60 issues |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]`; console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |
 | Contributor guide | `CONTRIBUTING.md` — setup, test commands, conventions, commit-identity rule |

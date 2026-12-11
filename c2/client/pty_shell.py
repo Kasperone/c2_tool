@@ -1,8 +1,6 @@
 import os
 import pty
 import select
-import sys
-import threading
 
 
 class PTYSession:

@@ -4,8 +4,6 @@ Prevents MITM attacks even if the Fernet key is compromised."""
 
 import os
 import ssl
-import socket
-import tempfile
 import subprocess
 from typing import Optional
 

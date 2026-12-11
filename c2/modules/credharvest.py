@@ -3,11 +3,9 @@ No exploitation — reads files the current user has access to."""
 
 import os
 import sys
-import json
 import sqlite3
 import shutil
 import tempfile
-from typing import Optional
 
 
 def run(args: list[str]) -> str:

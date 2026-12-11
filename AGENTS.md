@@ -229,7 +229,13 @@ Thread-safe via `threading.local()` connection per thread.
 ## Conventions
 
 - Python 3.10+ (uses `int | None` union syntax, `match` statements where applicable)
-- Type annotations throughout; Pyright-friendly
+- Type annotations on public functions. **Enforced in CI:** `ruff check .` with the
+  pyflakes rules (`F`) plus `E9` — undefined names, unused imports and locals, broken
+  `%`-format strings, shadowed imports. Cosmetic rules are deliberately off, and
+  `ruff format` is not run. **Not enforced:** a type checker. `mypy
+  --ignore-missing-imports` still reports ~60 findings (the handler's class-attribute
+  assignments, the `Config` unions), so adding one is a follow-up rather than a claim
+  this file should make.
 - YAML for config (never Python constants)
 - No external frameworks for server (stdlib http.server + threading)
 - aiohttp used only for multi-operator async server module

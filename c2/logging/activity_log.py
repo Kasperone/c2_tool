@@ -1,5 +1,4 @@
 import sqlite3
-import os
 import threading
 from datetime import datetime, timezone
 

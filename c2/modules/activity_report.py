@@ -54,7 +54,7 @@ def run(args: list[str]) -> str:
         return f"Activity report failed: {e}"
 
 
-USAGE = f"Usage: activity_report [all|sessions|commands|timeline|export] [--db PATH]"
+USAGE = "Usage: activity_report [all|sessions|commands|timeline|export] [--db PATH]"
 
 
 def _parse_args(args: list[str]) -> tuple[str | None, str | None, str | None]:

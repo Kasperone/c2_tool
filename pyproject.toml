@@ -39,7 +39,7 @@ websocket = ["websockets>=12.0"]
 keylogger = ["pynput>=1.7", "evdev>=1.6"]
 webcam = ["opencv-python>=4.8"]
 build = ["pyinstaller>=6.0"]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "ruff>=0.6"]
 all = [
     "inputimeout>=1.0.4",
     "aiohttp>=3.9",
@@ -71,3 +71,22 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "-q"
 # The suite is fast and hermetic; no markers needed yet.
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# Pyflakes only (`F`): real defects — undefined names, unused imports, unused
+# locals, broken %-format strings, shadowed imports. Deliberately no cosmetic
+# rules (no import sorting, no pyupgrade, no line-length), so the gate stays
+# cheap to keep green instead of turning into a reformat nobody reviews.
+#
+# `E9` is included because ruff treats a subset of pycodestyle errors as
+# genuine syntax problems, and the repo wants a second opinion alongside
+# `compileall`.
+select = ["E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+# Re-export surface: `from config import load_config` is the public API, so the
+# imported names are "unused" inside the package __init__ by design.
+"config/__init__.py" = ["F401"]
