@@ -103,12 +103,13 @@ jobs:
           python-version: "3.12"
 
       # The declared floor is not a guess: transport/websocket.py sends keywords
-      # that only exist from websockets 15.0, and 12-14 accept them through
-      # `**kwargs` and then fail inside create_connection(), which the implant
-      # reports as "cannot reach the server". Installing exactly the declared
-      # floor is what would have caught the `>=12.0` bug in CI instead of on a
-      # learner's machine, so the floor is read out of pyproject.toml rather than
-      # repeated here — raising the floor cannot leave this job behind.
+      # that only exist from websockets 15.0. 11-12 reject them outright and
+      # 13-14 forward them through `**kwargs` into create_connection(), so the
+      # TypeError surfaces at connect time and the implant reports it as
+      # "cannot reach the server". Installing exactly the declared floor is what
+      # would have caught the `>=12.0` bug in CI instead of on a learner's
+      # machine, so the floor is read out of pyproject.toml rather than repeated
+      # here — raising the floor cannot leave this job behind.
       - name: Read the declared websockets floor
         id: floor
         run: |
@@ -139,14 +140,29 @@ jobs:
         run: python -m pytest tests/test_websocket_transport.py -q
 
       # The floor test above proves the declared version *works*. This step
-      # proves one release below it is *refused loudly* rather than retried as
-      # an unreachable server, which is the failure this bug shipped with. It
-      # runs the single test that needs a genuinely old library, so no other
+      # proves the newest release *below* it is *refused loudly* rather than
+      # retried as an unreachable server, which is the failure this bug shipped
+      # with. `websockets<floor` lets pip pick the highest older release, so
+      # raising the floor keeps this step meaningful without arithmetic here.
+      # Only the one test that needs a genuinely old library runs, so no other
       # test's expectation is disturbed by the downgrade.
-      - name: The version below the floor is refused, not retried
+      - name: The newest release below the floor is refused, not retried
         run: |
-          python -m pip install "websockets==14.0"
-          python -c "import websockets; assert websockets.__version__ == '14.0'"
+          # `--upgrade` is what makes this a downgrade; `--no-deps` skips the
+          # conflict with the installed c2-tool[websocket], which wants
+          # >=floor. The assert below proves the downgrade actually happened.
+          python -m pip install --no-deps --upgrade "websockets<${{ steps.floor.outputs.value }}"
+          python - "${{ steps.floor.outputs.value }}" <<'PY'
+          import sys
+          import websockets
+
+          floor = tuple(int(part) for part in sys.argv[1].split("."))
+          installed = tuple(int(part) for part in websockets.__version__.split(".")[:2])
+          assert installed < floor, (
+              f"expected a version below {sys.argv[1]}, got {websockets.__version__}"
+          )
+          print(f"testing websockets {websockets.__version__}, below the {sys.argv[1]} floor")
+          PY
           python -m pytest tests/test_websocket_transport.py -q -k actually_old
 
   smoke:
