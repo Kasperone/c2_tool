@@ -199,7 +199,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 386 tests, ~6 s, hermetic (no network, no root) |
+| `tests/` | 395 tests, ~6 s, hermetic (no network, no root) |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, plus a loopback smoke test that asserts a session registers and a command round-trips. No type checker yet: `mypy --ignore-missing-imports` still finds ~60 issues |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]`; console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |

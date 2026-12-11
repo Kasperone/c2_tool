@@ -63,13 +63,18 @@ def _list_cameras() -> str:
                     info = _run_cmd(f"v4l2-ctl --device={cam} --info 2>/dev/null", shell=True)
                     lines.append(f"  {cam}" + (f" ({info.split(chr(10))[0]})" if info else ""))
         else:
-            # Try fswebcam
-            fswebcam_list = _run_cmd("fswebcam --list-devices 2>&1", shell=True)
-            if fswebcam_list:
+            # Try fswebcam. No `2>&1` here: when fswebcam is absent the shell writes
+            # "fswebcam: not found" to stderr, and merging it into stdout made the
+            # filter below match "found" and report that error line as a camera.
+            fswebcam_list = _run_cmd("fswebcam --list-devices", shell=True)
+            devices = [
+                line.strip()
+                for line in fswebcam_list.split("\n")
+                if (" at " in line or "found:" in line) and "not found" not in line
+            ]
+            if devices:
                 lines.append("Available cameras:")
-                for line in fswebcam_list.split("\n"):
-                    if "at" in line or "found" in line:
-                        lines.append(f"  {line.strip()}")
+                lines.extend(f"  {line}" for line in devices)
 
         if not lines:
             lines.append("No cameras detected on /dev/video*")

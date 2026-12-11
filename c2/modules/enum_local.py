@@ -53,6 +53,23 @@ def _run_cmd(cmd: list[str] | str, shell: bool = False) -> str:
         return ""
 
 
+def _sudo_is_passwordless() -> bool:
+    """True only when `sudo -n true` actually succeeded.
+
+    String-matching the output was wrong twice over: with `2>&1` a missing sudo
+    prints "sudo: not found" (no "password", so it looked passwordless), and a
+    denied sudo prints "a password is required" on some builds and nothing on
+    others. The exit status is the answer.
+    """
+    try:
+        result = subprocess.run(
+            ["sudo", "-n", "true"], capture_output=True, text=True, timeout=10
+        )
+    except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
+        return False
+    return result.returncode == 0
+
+
 def _enum_os() -> str:
     """Enumerate OS information."""
     lines = []
@@ -135,11 +152,9 @@ def _enum_user() -> str:
         
         if uid == 0:
             lines.append("Privilege: ROOT")
-        else:
-            sudo_check = _run_cmd("sudo -n true 2>&1", shell=True)
-            if not sudo_check or "password" not in sudo_check.lower():
-                lines.append("Privilege: sudo (passwordless)")
-    
+        elif _sudo_is_passwordless():
+            lines.append("Privilege: sudo (passwordless)")
+
     return "\n".join(lines)
 
 
