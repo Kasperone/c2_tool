@@ -41,6 +41,19 @@ server:
   keep_alive_cmd: "date +%R"  # Linux
   # keep_alive_cmd: "time /T"  # Windows
 
+  # Session lifecycle. Every implant restart is a new session id
+  # (`user@host@epoch`), so dead ids accumulate. `sessions` shows their age,
+  # `kill <id>` and `prune [secs]` drop them from the console.
+  # With auto_switch_on_new_session: true, a newly registered implant becomes
+  # the active one when the old active session has not beaconed within
+  # auto_switch_quiet_seconds. Off by default so several implants do not move
+  # the console around underneath the operator.
+  auto_switch_on_new_session: false
+  # null derives it from the beacon interval (two full sleep periods plus
+  # jitter: ~144 s at the 60 s default), so a session that simply has not
+  # polled yet is never considered dead.
+  auto_switch_quiet_seconds: null
+
 # Activity logging (Phase 1)
 logging:
   enabled: true

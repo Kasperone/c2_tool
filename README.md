@@ -20,9 +20,9 @@
 > | Beacon jitter | ✅ ±jitter% sleep between polls |
 > | Activity logging | ✅ SQLite rows for sessions and commands; output attaches to the command that produced it |
 > | Command queue | ✅ FIFO per session, multiple commands queue in order (console shows queue depth) |
-> | Operator console | ✅ `sessions` / `use <id>` / `help` / `exit`, headless and TTY |
+> | Operator console | ✅ `sessions` / `use <id>` / `kill <id>` / `prune` / `help` / `exit`, headless and TTY |
 > | Clean shutdown | ✅ `client kill`, Ctrl-C, `SIGTERM` and `SIGHUP` all close the PTY and stop the SOCKS listener |
-> | Tests | ✅ 436 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
+> | Tests | ✅ 480 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
 > | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
 > | mTLS | ✅ **Wired** (opt-in) — `mtls.enabled: true` makes the server require a client certificate and the client dial `https://` with the configured CA; `pinned_server_fingerprint` pins the server cert |
 > | WebSocket transport | 🔶 **Standalone module** — `run_websocket_client()` works, but `run_client.py` does not use it |
@@ -320,7 +320,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 
 ```bash
 pip install -r requirements.lock.txt           # exact pins; or -e ".[dev]" for loose
-python -m pytest -q                            # 436 tests, ~7s
+python -m pytest -q                            # 480 tests, ~7s
 python -m ruff check .                         # pyflakes + E9: real defects only
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python3 run_server.py --port 8080              # then point a client at it
@@ -356,7 +356,9 @@ is built versus planned.
 - `client report` runs `activity_report` on the implant, which has no server database;
   read reports on the server instead (see `USER_GUIDE.md` → Activity Reports).
 - The operator console is line-at-a-time, so implant output can interleave with typing.
-- Each client start is a new session, so a restart needs `sessions` → `use <new id>`.
+- Each client start is a new session, so a restart needs `sessions` → `use <new id>`
+  (or `prune` to clear the dead ones, or `server.auto_switch_on_new_session: true` to
+  follow the newest implant automatically).
 - The legacy pair is archived under `legacy/` and still binds port 80 from
   `settings.py`, so it needs root; `legacy/README.md` explains how to run it and why it
   is not the entry point.

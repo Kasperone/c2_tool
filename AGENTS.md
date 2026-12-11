@@ -128,8 +128,11 @@ Every client-side command is prefixed with `client`:
 | `<any other text>` | Shell command (no prefix) |
 
 Server-side commands (operator console):
-- `sessions` — list connected sessions, with last-beacon age
+- `sessions` — list connected sessions, with last-beacon age and queued-command count
 - `use <id>` — switch active session
+- `kill <id>` — drop a session and its queue (does not signal the implant); a
+  non-session numeric argument is queued to the implant as `kill <pid>`
+- `prune [secs]` — drop sessions quiet longer than N seconds (default 300)
 - `help` / `?` — show the console commands
 - `exit` / `quit` — stop the server (Ctrl-C also works; closing stdin serves headless)
 - Anything else is queued for the active session's next beacon
@@ -139,10 +142,21 @@ Server-side commands (operator console):
 `SessionManager` (c2/server/sessions.py) holds all state:
 - `sessions` dict: {session_id: client_string}
 - `pending_commands` dict: {session_id: [command, ...]} — FIFO list, appended by the
-  operator and popped on each beacon. Guarded by `self.lock`; `queue_command()` returns
-  the depth so the console can report it
+ operator and popped on each beacon. Guarded by `self.lock`; `queue_command()` returns
+ the depth so the console can report it
 - `last_seen` dict: {session_id: monotonic timestamp} — powers the `(last beacon Ns ago)` column
 - `active_session_id`, `active_cwd`, `client_account`, `client_hostname`
+
+Session ids are `account@hostname@epoch`, so every implant restart is a new id and the
+old one is dead. `kill_session(session_id)` and `prune(max_age_seconds)` remove the
+whole record (name, timestamp and queue) — nothing in them signals an implant, which
+is what `client kill` is for. When the removed session was the active one the manager
+moves to the newest live session, or back to the id-1 sentinel when none are left.
+`server.auto_switch_on_new_session` (default false) makes a newly registered implant
+active when the old active one has been quiet longer than
+`server.auto_switch_quiet_seconds`; that threshold is derived from the beacon interval
+when unset. The switch is reported through `take_auto_switch()`, which the console
+polls, so the HTTP thread never prints.
 
 The server no longer blocks on `input()` during an HTTP request. Commands are
 queued asynchronously and delivered when the implant next beacons in.
@@ -164,6 +178,8 @@ server:
   max_upload_bytes: 67108864   # 64 MiB; 0 or null = unlimited (risky)
   input_timeout: null
   keep_alive_cmd: "date +%R"
+  auto_switch_on_new_session: false   # follow a new implant when the active one is quiet
+  auto_switch_quiet_seconds: null     # null derives it from the beacon interval
 logging:
   enabled: true
   database: "c2_activity.db"

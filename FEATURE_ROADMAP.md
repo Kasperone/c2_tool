@@ -205,9 +205,17 @@ each `client …` prefix hands to its module.
 ## Known defects still open
 
 1. **Mismatched keys look like a hang.** Mitigated: the client warns on HTTP 400.
-2. **Each client start is a new session** (`user@host@epoch`). After a restart the dead
-   id stays active; the console shows last-beacon age and warns after 120 s, but there
-   is no auto-switch or prune.
+2. ~~**Each client start is a new session, and the dead one stayed active.**~~ **Fixed.**
+   Session ids are still `user@host@epoch`, but the lifecycle is now explicit:
+   `sessions` shows last-beacon age and queued-command count, `kill <id>` and
+   `prune [secs]` drop a dead session's whole record (name, timestamp, queue), and
+   dropping the active one moves the pointer to the newest live session instead of
+   leaving commands addressed to a corpse. `server.auto_switch_on_new_session`
+   (default `false`) follows a newly registered implant when the old active one has
+   been quiet for two jittered beacon intervals. The id-1 sentinel is also no longer
+   sticky: a fresh server adopts the first implant that registers. Verified live:
+   three restarts produce three sessions that `prune 0` removes, and the next command
+   lands on the surviving implant.
 3. **`browser_cookies` does not decrypt on Linux or macOS.** The Windows path uses DPAPI;
    the Linux path now says so explicitly instead of looking up a keyring secret and
    discarding it. Cookie values come back base64-encoded.
@@ -228,11 +236,12 @@ Still open, in priority order:
    (stage 2) and domain fronting (stage 3) are still reference code. Wire them behind
    config both sides read, or delete the dead YAML; half-wired is the worst state for a
    teaching repo.
-2. **Session lifecycle** — offer `kill`/prune for dead sessions and an option to
-   auto-switch to the newest implant on registration.
 
 Do not start new modules or channels until 1 lands; the tree already has 18
 modules and the gaps are in the core.
+
+Session lifecycle (the previous item 2) is done: see Fixed #2 — `kill`/`prune`,
+auto-switch, and the first-implant adoption.
 
 ## Development scaffolding
 
@@ -240,7 +249,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 436 tests, ~7 s, hermetic (no network, no root) |
+| `tests/` | 480 tests, ~7 s, hermetic (no network, no root) |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, plus a loopback smoke test that asserts a session registers and a command round-trips. No type checker yet: `mypy --ignore-missing-imports` still finds ~60 issues |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]`; console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |
