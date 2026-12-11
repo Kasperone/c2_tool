@@ -37,13 +37,13 @@ educational use only.
 - `c2/logging/activity_log.py` — `ActivityLog`, SQLite (`sessions`, `commands`, `events`)
 - `c2/modules/` — 18 modules. 17 expose `run(args) -> str`; `persistence.py` is called
   by `client persist` instead; `loader.py` is the importer
-- `c2/transport/` — `mtls.py`, `socks_proxy.py`, `websocket_client.py`
+- `c2/transport/` — `mtls.py`, `selection.py`, `socks_proxy.py`, `websocket.py`
 - `run_server.py`, `run_client.py`, `generate_payload.py` — CLI entry points (argparse)
 
 ## Coding Conventions
 - No external frameworks for the server (Flask, Django, FastAPI) — stdlib is intentional
 - No async in the beacon loop or server core; the implant is synchronous by design
-  (`multi_op` and the WebSocket transport are the only async code)
+  (`multi_op` is the only async code — the WebSocket transport uses `websockets.sync`)
 - All payloads go through the `cipher` object from `c2/crypto/encryption.py` — never raw
   encryption calls
 - HTTP paths are disguised as ordinary web traffic (`/book?isbn=`, `/inventory`, …) and

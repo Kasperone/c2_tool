@@ -205,6 +205,47 @@ class SessionManager:
                 del self.pending_commands[sid]
             return command
 
+    def requeue_command(self, command: str, session_id: int = None) -> int:
+        """Put a dequeued command back at the front of the queue.
+
+        Used when a transport took a command and then could not deliver it
+        (the WebSocket dropped mid-send). Losing console input silently is worse
+        than re-running it: the operator cannot tell that nothing happened.
+        """
+        sid = session_id or self.active_session_id
+        with self.lock:
+            self.pending_commands.setdefault(sid, []).insert(0, command)
+            return len(self.pending_commands[sid])
+
+    def touch(self, session_id: int = None) -> None:
+        """Refresh a session's last-seen time.
+
+        The HTTP path refreshes it on every poll, because polling *is* the
+        beacon. A WebSocket implant holds one connection open, so it refreshes
+        here whenever a frame arrives — otherwise the console would report a
+        live implant as "last beacon 600s ago".
+        """
+        sid = session_id or self.active_session_id
+        with self.lock:
+            if sid in self.sessions:
+                self.last_seen[sid] = time.monotonic()
+
+    def record_output(self, output: str, session_id: int = None) -> int | None:
+        """Attach output to the command that produced it, or record it alone.
+
+        Shared by both transports on purpose: the wire format carries no command
+        id, so "attach to the oldest output-less row, else insert" has to be one
+        implementation or the two paths drift and start pairing results with the
+        wrong commands. Returns the inserted row id when there was nothing to
+        attach to, else None.
+        """
+        sid = session_id if session_id is not None else self.active_session_id
+        if not self.activity_log:
+            return None
+        if self.activity_log.attach_output(sid, output):
+            return None
+        return self.activity_log.log_command(sid, "", output=output)
+
     def has_pending(self, session_id: int = None) -> bool:
         sid = session_id or self.active_session_id
         with self.lock:

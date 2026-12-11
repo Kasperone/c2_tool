@@ -14,6 +14,7 @@ MAPPING_SECTIONS = (
     "server",
     "logging",
     "persistence",
+    "transport",
     "mtls",
     "domain_fronting",
     "operator_auth",

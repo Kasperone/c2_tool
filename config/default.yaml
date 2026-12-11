@@ -84,6 +84,20 @@ persistence:
   scheduled_task: false
   task_name: "SystemHealthMonitor"
 
+# Beacon transport. Both sides read this block, so the implant and the team
+# server always agree on the channel.
+#   http      — poll GET /book every beacon.sleep_seconds. The default.
+#   websocket — the implant holds one connection open and the server pushes
+#               commands down it; output comes back on the same socket.
+# The WebSocket listener is an *extra* port: the HTTP endpoints stay up on
+# network.port either way, because file transfer (`client upload/download`,
+# screenshot exfil) is HTTP on both transports.
+transport:
+  type: "http"
+  # Required when type is "websocket"; 0 binds an ephemeral port and prints it.
+  ws_port: 8765
+  ws_path: "/ws"
+
 # mTLS (Phase 2) — set to enable mutual TLS with certificate pinning
 # Mutual TLS. Off by default: with enabled: false both sides speak plain HTTP and
 # the payload Fernet is the only protection. With enabled: true the server requires

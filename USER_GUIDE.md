@@ -749,6 +749,32 @@ http:
   proxy: "http://proxy.corp.local:8080"
 ```
 
+### WebSocket Command Channel (opt-in)
+
+`transport.type` selects how a *command* reaches the implant. Both sides read the
+same config, so they always agree:
+
+```yaml
+transport:
+  type: "websocket"    # default is "http": poll GET /book every beacon interval
+  ws_port: 8765        # its own port; 0 binds an ephemeral one and prints it
+  ws_path: "/ws"
+```
+
+With `websocket`, the implant holds one connection open and the server pushes
+commands down it, so a queued command lands immediately instead of waiting for the
+next poll. Everything else is unchanged: the same Fernet envelope inside each frame,
+the same per-session queue, the same one-row-per-command activity log, and the same
+`client kill` semantics.
+
+The HTTP listener stays up on `network.port` in both modes, because file transfer
+(`client upload` / `client download`, screenshot exfiltration) is HTTP on either
+transport — so `websocket` adds a port rather than replacing one. `transport.ws_port`
+must differ from `network.port`; the server refuses to start otherwise.
+
+The implant needs the optional extra: `pip install "c2-tool[websocket]"` (or
+`pip install websockets`). An HTTP-only implant never imports it.
+
 ---
 
 ## 11. Malleable C2 Profiles (Traffic Shaping)

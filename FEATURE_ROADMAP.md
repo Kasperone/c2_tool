@@ -39,7 +39,7 @@ otherwise.
 | 6 | Malleable C2 profiles | ✅ wired | `config/profiles/*.yaml`, `build_uri()` |
 | 7 | URI + header randomization | ✅ wired | random suffix, UA/lang/referer rotation |
 | 8 | **mTLS** | ✅ **wired, opt-in** | `mtls.enabled: true` → `run_server()` wraps its listening socket in an `SSLContext` with `CERT_REQUIRED`, and `run_client()` dials `https://` through a `requests.Session` carrying the client cert. `pinned_server_fingerprint` pins the server. Off by default, so the plain-HTTP path is unchanged. Refuses `http.proxy` |
-| 9 | **WebSocket transport** | 🔶 **library-only** | `run_websocket_client()` has **0 callers**; the beacon never selects it |
+| 9 | **WebSocket transport** | ✅ **wired, opt-in** | `transport.type: websocket` → `run_server()` stands up a second listener on `transport.ws_port` and `run_client()` holds one socket open; the console still queues into `SessionManager` and both paths share the queue, the log and the `kill_session()` semantics |
 | 10 | SOCKS5 proxy | ✅ wired | `client socks start` → `SOCKSProxy` |
 | 11 | Data hiding in cookies/headers | ⬜ **absent** | `hide_in_headers` / `hide_in_cookies` are YAML keys with **0 Python reads** |
 | 12 | Response body shaping | ⬜ **absent** | no code |
@@ -267,7 +267,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 506 tests, ~7 s, hermetic (no network, no root) |
+| `tests/` | 563 tests, ~20 s, hermetic (no network, no root) |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, plus a loopback smoke test that asserts a session registers and a command round-trips. No type checker yet: `mypy --ignore-missing-imports` still finds ~60 issues |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]`; console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |

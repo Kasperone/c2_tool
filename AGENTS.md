@@ -29,8 +29,9 @@ c2_tool/
 │   │   └── sessions.py       # SessionManager: state, command queue, kill/prune, auto-switch
 │   ├── transport/
 │   │   ├── mtls.py           # CA/cert generation, SSL contexts, pinning — wired via mtls.enabled
+│   │   ├── selection.py      # transport.type: "http" | "websocket" (port, path, URL)
 │   │   ├── socks_proxy.py    # SOCKS5 proxy (SOCKSProxy + Tunnel)
-│   │   └── websocket_client.py  # WebSocketClient + WebSocketServer (async)
+│   │   └── websocket.py      # WebSocketClient + WebSocketServer (synchronous)
 │   ├── modules/
 │   │   ├── loader.py         # ModuleLoader: dynamic import + execute_from_source()
 │   │   ├── portscan.py       # TCP connect scan, port ranges, service detection
@@ -184,6 +185,7 @@ server:
 logging:
   enabled: true
   database: "c2_activity.db"
+transport: { type: "http", ws_port: 8765, ws_path: "/ws" }  # type: http | websocket
 operator_auth: { enabled: false, database: "operators.db", token: null }
 mtls: { enabled: false, ca_cert: null, server_cert: null, pinned_server_fingerprint: null, ... }
 profile: null              # or "jquery_cdn" / "amazon_cdn"
@@ -322,6 +324,11 @@ Thread-safe via `threading.local()` connection per thread.
   `mtls.setup_certs()` gets both right. mTLS cannot be combined with `http.proxy` — the
   client raises rather than silently dropping the client certificate and the pin.
 - WebSocket transport requires `websockets` package (added to requirements.txt).
+- The two transports must not fork their semantics. `client kill` over WebSocket calls
+  `SessionManager.kill_session()` — the same call the HTTP handler makes — because
+  popping `sessions` alone leaks the pending queue and leaves `active_session_id`
+  pointing at a dead id. Same rule for output: both paths go through
+  `record_output()`. `tests/test_websocket_transport.py` pins the parity.
 - Multi-operator async server requires `aiohttp` (added to requirements.txt).
 - Modules reach optional dependencies lazily and report the install hint instead of
   raising: `clipboard_monitor` needs `pyperclip`, `multi_op` needs `aiohttp`. Keep that
