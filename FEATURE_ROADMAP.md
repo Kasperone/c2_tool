@@ -269,8 +269,9 @@ absent above.
 New channels should start from a design discussion rather than a stub: half-wired code
 is what #37 spent three PRs clearing out.
 
-Session lifecycle (the previous item 2) is done: see Fixed #2 — `kill`/`prune`,
-auto-switch, and the first-implant adoption.
+The items this section used to carry are all closed: transports (Fixed #12), session
+lifecycle (Fixed #2 — `kill`/`prune`, auto-switch, first-implant adoption) and operator
+auth (Phase 4 row 18, Fixed #11).
 
 ## Development scaffolding
 
