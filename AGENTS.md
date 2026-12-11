@@ -23,9 +23,10 @@ c2_tool/
 │   │   ├── commands.py       # run_shell_command(), change_directory()
 │   │   └── pty_shell.py      # PTYSession: persistent shell via pty.fork()
 │   ├── server/
-│   │   ├── server.py         # run_server(): instantiates handler, session mgr, logging
+│   │   ├── server.py         # run_server(): handler, session mgr, logging, operator console
 │   │   ├── handler.py        # C2Handler (BaseHTTPRequestHandler) with profile-aware routing
-│   │   └── sessions.py       # SessionManager: centralized state, command queue
+│   │   ├── operator_auth.py  # console token auth (opt-in, console only, no wire change)
+│   │   └── sessions.py       # SessionManager: state, command queue, kill/prune, auto-switch
 │   ├── transport/
 │   │   ├── mtls.py           # CA/cert generation, SSL contexts, pinning — wired via mtls.enabled
 │   │   ├── socks_proxy.py    # SOCKS5 proxy (SOCKSProxy + Tunnel)
@@ -183,6 +184,7 @@ server:
 logging:
   enabled: true
   database: "c2_activity.db"
+operator_auth: { enabled: false, database: "operators.db", token: null }
 mtls: { enabled: false, ca_cert: null, server_cert: null, pinned_server_fingerprint: null, ... }
 profile: null              # or "jquery_cdn" / "amazon_cdn"
 domain_fronting: { enabled: false, cdn_host: null, ... }
@@ -197,6 +199,25 @@ paths in the config — notably `logging.database` — must be resolved with
 `cfg.resolve_path(value)`, which anchors them to the config file's directory. The
 server and `activity_report` both use it, so the writer and the reader agree no
 matter which directory each process was started from.
+
+## Operator Authentication
+
+`c2/server/operator_auth.py`. **Opt-in and console-only.**
+
+- `operator_auth.enabled: true` makes `run_server()` authenticate the operator before
+  it creates the storage dir or binds a port, so a rejected operator leaves nothing
+  behind. Token precedence: `--token` → `operator_auth.token` → `$C2_OPERATOR_TOKEN` →
+  interactive `getpass` prompt. `ConfigError` (exit 2) otherwise.
+- `run_server.py --create-operator <username>` prints the token once and stores only
+  its SHA-256 digest; `--list-operators` shows names and last logins, never tokens.
+  `operator_auth.database` resolves against the config file like `logging.database`.
+- **The implant channel is deliberately not authenticated.** A valid `encryption.key`
+  is still the only credential an implant presents; `handler.py` and the client do not
+  import the module, and `tests/test_operator_auth.py` pins that with an AST check.
+  Authenticating implants is a protocol change on both sides — do not land it as an
+  afterthought to this.
+- Default `false` on purpose: the two-terminal loopback walkthrough in `README.md` must
+  keep working with no token.
 
 ## Malleable Profiles
 
@@ -317,7 +338,7 @@ Thread-safe via `threading.local()` connection per thread.
 - `incoming/` directory receives uploaded files — gitignore it
 - `temp.py` — scratch file, gitignore candidate
 - `c2_activity.db` — contains all captured outputs — gitignore it
-- `operators.db` — contains operator tokens — gitignore it
+- `operators.db` — operator console tokens (SHA-256 digests) — gitignore it
 - Certificate files (`*.crt`, `*.key`) — gitignore all
 
 ## Commit Identity
