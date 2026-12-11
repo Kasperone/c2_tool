@@ -43,7 +43,7 @@ otherwise.
 | 10 | SOCKS5 proxy | ✅ wired | `client socks start` → `SOCKSProxy` |
 | 11 | Data hiding in cookies/headers | ⬜ **absent** | `hide_in_headers` / `hide_in_cookies` are YAML keys with **0 Python reads** |
 | 12 | Response body shaping | ⬜ **absent** | no code |
-| 13 | **Domain fronting** | ⬜ **absent** | `cdn_host` / `real_host` / `host_header` appear in no Python file |
+| 13 | **Domain fronting** | ⬜ **absent** | `cdn_host` / `real_host` / `host_header` appear in no Python file; the YAML block is parsed and discarded. [#67](https://github.com/Kasperone/c2_tool/issues/67) decides wire-or-delete |
 
 ---
 
@@ -250,11 +250,13 @@ test suite, `pyproject.toml`, the queue fix, result linking, `LICENSE`,
 
 Still open, in priority order:
 
-1. **Domain fronting is the last transport left in #37** — mTLS landed (PR #60) and
-   WebSocket landed (PR #65), both wired behind a config block both sides read.
-   `domain_fronting:` is still a YAML block with no Python reads: either wire it
+1. **Wire or delete domain fronting (#67)** — mTLS landed (PR #60) and WebSocket landed
+   (PR #65), both wired behind a config block both sides read, which closed #37.
+   `domain_fronting:` is the one transport left with no Python reads: either wire it
    (`cdn_host` / `real_host` / `host_header`) or delete it. Half-wired is the worst
-   state for a teaching repo, and this is now the only piece in that state.
+   state for a teaching repo, and this is now the only piece in that state. #67 argues
+   for deleting it: most CDNs now refuse a mismatched `Host`, so a version that only
+   works against a CDN you control is the same half-wired state again.
 
 Do not start new modules or channels until 1 lands; the tree already has 18
 modules and the gaps are in the core.
