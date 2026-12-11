@@ -22,9 +22,9 @@
 > | Command queue | ✅ FIFO per session, multiple commands queue in order (console shows queue depth) |
 > | Operator console | ✅ `sessions` / `use <id>` / `help` / `exit`, headless and TTY |
 > | Clean shutdown | ✅ `client kill`, Ctrl-C, `SIGTERM` and `SIGHUP` all close the PTY and stop the SOCKS listener |
-> | Tests | ✅ 403 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
+> | Tests | ✅ 436 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
 > | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
-> | mTLS (`mtls.py`) | 🔶 **Helper code only** — builds SSL contexts, but nothing calls it; the `mtls:` config block is not read at runtime |
+> | mTLS | ✅ **Wired** (opt-in) — `mtls.enabled: true` makes the server require a client certificate and the client dial `https://` with the configured CA; `pinned_server_fingerprint` pins the server cert |
 > | WebSocket transport | 🔶 **Standalone module** — `run_websocket_client()` works, but `run_client.py` does not use it |
 > | Domain fronting | 🔶 **Config block only** — `domain_fronting:` is parsed and never acted on |
 > | Legacy `c2_server.py` / `c2_client.py` | ⚠️ Archived under [`legacy/`](legacy/) — the original single-file version, kept for reading, unsupported; binds port 80 from `settings.py` so it needs root |
@@ -320,7 +320,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 
 ```bash
 pip install -r requirements.lock.txt           # exact pins; or -e ".[dev]" for loose
-python -m pytest -q                            # 403 tests, ~6s
+python -m pytest -q                            # 436 tests, ~7s
 python -m ruff check .                         # pyflakes + E9: real defects only
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python3 run_server.py --port 8080              # then point a client at it

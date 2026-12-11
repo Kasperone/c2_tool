@@ -27,7 +27,7 @@ c2_tool/
 │   │   ├── handler.py        # C2Handler (BaseHTTPRequestHandler) with profile-aware routing
 │   │   └── sessions.py       # SessionManager: centralized state, command queue
 │   ├── transport/
-│   │   ├── mtls.py           # CA/cert generation, SSL contexts, pinning
+│   │   ├── mtls.py           # CA/cert generation, SSL contexts, pinning — wired via mtls.enabled
 │   │   ├── socks_proxy.py    # SOCKS5 proxy (SOCKSProxy + Tunnel)
 │   │   └── websocket_client.py  # WebSocketClient + WebSocketServer (async)
 │   ├── modules/
@@ -167,7 +167,7 @@ server:
 logging:
   enabled: true
   database: "c2_activity.db"
-mtls: { enabled: false, ca_cert: null, ... }
+mtls: { enabled: false, ca_cert: null, server_cert: null, pinned_server_fingerprint: null, ... }
 profile: null              # or "jquery_cdn" / "amazon_cdn"
 domain_fronting: { enabled: false, cdn_host: null, ... }
 payload: { output_format: "exe", ... }
@@ -278,7 +278,12 @@ Thread-safe via `threading.local()` connection per thread.
 - DNS tunnel requires DNS server to delegate the tunnel domain to the implant host.
 - P2P pivot requires the pivot implant to have bidirectional TCP access to both team server and leaf implants.
 - Persistence modules (systemd, registry) typically require elevated privileges.
-- mTLS cert generation requires `openssl` binary on PATH.
+- mTLS is wired but opt-in (`mtls.enabled`). Certificates need `openssl` to generate, but
+  serving them does not. Two traps: a leaf certificate needs a **subjectAltName** matching
+  the host the client dials, or verification fails with a confusing "IP address mismatch";
+  and leaf keys below 2048 bits are refused outright by OpenSSL 3 (`EE_KEY_TOO_SMALL`).
+  `mtls.setup_certs()` gets both right. mTLS cannot be combined with `http.proxy` — the
+  client raises rather than silently dropping the client certificate and the pin.
 - WebSocket transport requires `websockets` package (added to requirements.txt).
 - Multi-operator async server requires `aiohttp` (added to requirements.txt).
 - Modules reach optional dependencies lazily and report the install hint instead of

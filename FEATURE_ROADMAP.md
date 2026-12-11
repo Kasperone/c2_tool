@@ -38,7 +38,7 @@ otherwise.
 |---|---|---|---|
 | 6 | Malleable C2 profiles | ✅ wired | `config/profiles/*.yaml`, `build_uri()` |
 | 7 | URI + header randomization | ✅ wired | random suffix, UA/lang/referer rotation |
-| 8 | **mTLS** | 🔶 **library-only** | `c2/transport/mtls.py` builds CAs and `SSLContext`s; `create_server_ssl_context` has **0 callers**. Client base URL is `http://`. Config `mtls:` never read |
+| 8 | **mTLS** | ✅ **wired, opt-in** | `mtls.enabled: true` → `run_server()` wraps its listening socket in an `SSLContext` with `CERT_REQUIRED`, and `run_client()` dials `https://` through a `requests.Session` carrying the client cert. `pinned_server_fingerprint` pins the server. Off by default, so the plain-HTTP path is unchanged. Refuses `http.proxy` |
 | 9 | **WebSocket transport** | 🔶 **library-only** | `run_websocket_client()` has **0 callers**; the beacon never selects it |
 | 10 | SOCKS5 proxy | ✅ wired | `client socks start` → `SOCKSProxy` |
 | 11 | Data hiding in cookies/headers | ⬜ **absent** | `hide_in_headers` / `hide_in_cookies` are YAML keys with **0 Python reads** |
@@ -224,10 +224,10 @@ test suite, `pyproject.toml`, the queue fix, result linking, `LICENSE`,
 
 Still open, in priority order:
 
-1. **Decide on the library-only transports** — either wire mTLS/WebSocket behind a
-   `transport:` key that both sides read, or delete them and the dead YAML. Half-wired
-   is the worst state for a teaching repo, and `mtls.py` is the biggest piece of code
-   here that nothing calls.
+1. **Wire the remaining two transports** — mTLS landed (stage 1 of #37). WebSocket
+   (stage 2) and domain fronting (stage 3) are still reference code. Wire them behind
+   config both sides read, or delete the dead YAML; half-wired is the worst state for a
+   teaching repo.
 2. **Session lifecycle** — offer `kill`/prune for dead sessions and an option to
    auto-switch to the newest implant on registration.
 
@@ -240,7 +240,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 403 tests, ~6 s, hermetic (no network, no root) |
+| `tests/` | 436 tests, ~7 s, hermetic (no network, no root) |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, plus a loopback smoke test that asserts a session registers and a command round-trips. No type checker yet: `mypy --ignore-missing-imports` still finds ~60 issues |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]`; console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |
@@ -269,8 +269,8 @@ handler never blocks on `input()`, SQLite logging, and a plugin directory.
 Limits worth knowing before designing around them:
 
 - **Python-only implant** — no in-memory evasion, no BOFs, no true shellcode.
-- **HTTP polling only in the live path** — mTLS, WebSocket and domain fronting are
-  reference code.
+- **Transport is chosen once, from config** — currently HTTP or mTLS (stage 1 of #37).
+  WebSocket and domain fronting are still reference code.
 - **In-process session state** — restarting the server loses sessions and every pending
   command; only the activity DB survives.
 - **No operator authentication** on the real server.

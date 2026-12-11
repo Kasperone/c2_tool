@@ -9,6 +9,7 @@ from config.profile_handler import load_profile, resolve_profile_name
 from c2.logging.activity_log import ActivityLog
 from c2.server.handler import C2Handler, ThreadedHTTPServer
 from c2.server.sessions import SessionManager
+from c2.transport.mtls import server_ssl_context_from_config
 
 try:
     from inputimeout import TimeoutOccurred, inputimeout
@@ -68,6 +69,11 @@ def run_server(
     C2Handler.profile = parsed_profile
     C2Handler.uri_map = None  # Reset on each start
 
+    # Build the TLS context before binding so a missing or unreadable certificate
+    # fails with a clear message instead of leaving a half-open listener behind.
+    ssl_context = server_ssl_context_from_config(cfg)
+    scheme = "https" if ssl_context is not None else "http"
+
     try:
         httpd = ThreadedHTTPServer((bind_address, listen_port), C2Handler)
     except OSError as exc:
@@ -76,8 +82,15 @@ def run_server(
             f"cannot listen on {bind_address or '0.0.0.0'}:{listen_port}: {exc}{hint}"
         ) from exc
 
+    # Wrap the listening socket, not the per-request connection: wrapping here
+    # means the TLS handshake happens before a single byte of HTTP is parsed, so
+    # an unauthenticated peer never reaches C2Handler.
+    if ssl_context is not None:
+        httpd.socket = ssl_context.wrap_socket(httpd.socket, server_side=True)
+
     bound_host, bound_port = httpd.server_address[:2]
-    print(f"C2 server listening on {bound_host or '0.0.0.0'}:{bound_port}")
+    suffix = ", mutual TLS required" if ssl_context else ""
+    print(f"C2 server listening on {bound_host or '0.0.0.0'}:{bound_port} ({scheme}{suffix})")
     if activity_log:
         print(f"Activity logging to {activity_log.db_path}")
         activity_log.log_event("server_start", f"port={bound_port}")

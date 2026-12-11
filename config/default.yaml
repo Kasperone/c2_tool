@@ -58,15 +58,23 @@ persistence:
   task_name: "SystemHealthMonitor"
 
 # mTLS (Phase 2) — set to enable mutual TLS with certificate pinning
+# Mutual TLS. Off by default: with enabled: false both sides speak plain HTTP and
+# the payload Fernet is the only protection. With enabled: true the server requires
+# a client certificate signed by ca_cert, and the client dials https:// presenting
+# client_cert and verifying the server against ca_cert.
+# Paths resolve relative to this file's directory. Generate a set with:
+#   python3 -c "from c2.transport import mtls; mtls.setup_certs('.', 'localhost', ['localhost','127.0.0.1'])"
+# Cannot be combined with http.proxy yet (a TLS-terminating proxy would drop the
+# client certificate and the pin).
 mtls:
   enabled: false
   ca_cert: null
-  ca_key: null
+  ca_key: null          # only needed to generate certificates, not to run
   server_cert: null
   server_key: null
   client_cert: null
   client_key: null
-  pinned_server_fingerprint: null  # SHA-256 fingerprint for cert pinning
+  pinned_server_fingerprint: null  # SHA-256 of server_cert; colons/case are normalised
 
 # Domain fronting (Phase 4) — CDN redirector configuration
 # Routes callbacks through CDN edges so the real team server IP is hidden

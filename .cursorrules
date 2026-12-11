@@ -83,5 +83,6 @@ educational use only.
 - Modify `c2/crypto/encryption.py` except to fix a real defect — it is the security core
 - Add features to the scripts in `legacy/` — they are archived for reading, not
   maintained
-- Treat the `mtls:`, `domain_fronting:` or profile `data:` YAML blocks as working
-  features — nothing reads them at runtime yet
+- Treat the `domain_fronting:` or profile `data:` YAML blocks as working features —
+  nothing reads them at runtime yet. `mtls:` **is** read now (see
+  `c2/transport/mtls.py`), so do not "helpfully" delete it as dead config.

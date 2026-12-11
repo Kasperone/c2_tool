@@ -1,27 +1,83 @@
 """mTLS support — mutual TLS with certificate pinning.
-Replaces plain HTTP with proper TLS on both client and server sides.
-Prevents MITM attacks even if the Fernet key is compromised."""
+
+Wired into both entry points, behind `mtls.enabled` in the config:
+
+- `run_server()` calls `server_ssl_context_from_config()` and wraps the listening
+  socket, so a handshake is required before any HTTP is parsed.
+- `run_client()` calls `client_session_from_config()` and issues every request
+  through that `requests.Session`, over `https://`.
+
+The wire payload is unchanged: the Fernet envelope, the paths and the command
+semantics are identical. mTLS only puts the existing HTTP inside a mutually
+authenticated TLS tunnel, so a captured packet reveals no more than before and a
+MITM cannot impersonate either side even with the Fernet key.
+
+Why certificate pinning is an adapter and not an `SSLContext` tweak: `requests`
+rejects an `SSLContext` passed as `verify=`, so the only supported route is
+mounting an adapter that hands the context to urllib3. Pinning then uses
+urllib3's `assert_fingerprint`, which compares the SHA-256 of the peer's
+certificate — the same hex form `get_cert_fingerprint()` prints.
+"""
 
 import os
 import ssl
 import subprocess
 from typing import Optional
 
+import requests
+from requests.adapters import HTTPAdapter
 
-def generate_ca(root_dir: str = ".") -> tuple[str, str]:
+from config import Config, ConfigError
+
+# Enforced on both sides. TLS 1.2 is the floor; a teaching repo should not be
+# demonstrating 1.0/1.1 handshakes.
+MIN_TLS_VERSION = ssl.TLSVersion.TLSv1_2
+
+
+# --------------------------------------------------------------------------
+# Certificate generation (development helper; needs the openssl binary)
+# --------------------------------------------------------------------------
+
+def _openssl(args: list[str]) -> None:
+    """Run openssl, converting a missing binary into an actionable error."""
+    try:
+        subprocess.run(args, check=True, capture_output=True)
+    except FileNotFoundError as exc:
+        raise ConfigError(
+            "mTLS certificate generation needs the `openssl` binary on PATH"
+        ) from exc
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or b"").decode(errors="replace").strip()
+        raise ConfigError(f"openssl failed: {detail or exc.returncode}") from exc
+
+
+def _san_extension(hostnames: list[str], path: str) -> str:
+    """Write a subjectAltName extension file and return its path."""
+    entries = []
+    for name in hostnames:
+        kind = "IP" if name.replace(".", "").isdigit() else "DNS"
+        entries.append(f"{kind}:{name}")
+    with open(path, "w") as f:
+        f.write("subjectAltName=" + ",".join(entries) + "\n")
+    return path
+
+
+def generate_ca(root_dir: str = ".", key_bits: int = 4096) -> tuple[str, str]:
     """Generate a self-signed CA certificate and private key.
-    Returns (ca_cert_path, ca_key_path)."""
+
+    Returns (ca_cert_path, ca_key_path).
+    """
     ca_key = os.path.join(root_dir, "ca.key")
     ca_cert = os.path.join(root_dir, "ca.crt")
 
-    subprocess.run([
-        "openssl", "req", "-x509", "-newkey", "rsa:4096",
+    _openssl([
+        "openssl", "req", "-x509", "-newkey", f"rsa:{key_bits}",
         "-keyout", ca_key,
         "-out", ca_cert,
         "-days", "3650",
         "-nodes",
         "-subj", "/C=US/ST=State/L=City/O=C2/OU=Operations/CN=C2 Root CA",
-    ], check=True, capture_output=True)
+    ])
 
     print(f"CA certificate: {ca_cert}")
     print(f"CA private key: {ca_key}")
@@ -33,22 +89,38 @@ def generate_implant_cert(
     ca_key: str,
     hostname: str = "implant",
     output_dir: str = ".",
+    key_bits: int = 2048,
+    subject_alt_names: Optional[list[str]] = None,
+    file_prefix: Optional[str] = None,
 ) -> tuple[str, str]:
-    """Generate a certificate for an implant, signed by the CA.
-    Returns (cert_path, key_path)."""
-    key_path = os.path.join(output_dir, f"{hostname}.key")
-    csr_path = os.path.join(output_dir, f"{hostname}.csr")
-    cert_path = os.path.join(output_dir, f"{hostname}.crt")
+    """Generate a certificate signed by the CA.
 
-    subprocess.run([
-        "openssl", "req", "-newkey", "rsa:2048",
+    Returns (cert_path, key_path). `subject_alt_names` is what makes hostname
+    verification succeed: a certificate whose only identity is the legacy
+    `CN=` fails modern verification against `https://127.0.0.1`, and the
+    handshake error ("IP address mismatch") looks like a code bug rather than a
+    certificate one. Pass the hostnames the peer will dial.
+
+    `file_prefix` names the output files; it defaults to `hostname`, which keeps
+    the common case simple while letting the server cert be `server.crt` with
+    `CN=localhost` instead of a `CN=localhost.server` that matches nothing.
+    """
+    prefix = file_prefix or hostname
+    key_path = os.path.join(output_dir, f"{prefix}.key")
+    csr_path = os.path.join(output_dir, f"{prefix}.csr")
+    cert_path = os.path.join(output_dir, f"{prefix}.crt")
+    ext_path = os.path.join(output_dir, f"{prefix}.ext")
+
+    _openssl([
+        "openssl", "req", "-newkey", f"rsa:{key_bits}",
         "-keyout", key_path,
         "-out", csr_path,
         "-nodes",
         "-subj", f"/CN={hostname}",
-    ], check=True, capture_output=True)
+    ])
 
-    subprocess.run([
+    san = _san_extension(subject_alt_names or [hostname], ext_path)
+    _openssl([
         "openssl", "x509", "-req",
         "-in", csr_path,
         "-CA", ca_cert,
@@ -56,11 +128,16 @@ def generate_implant_cert(
         "-CAcreateserial",
         "-out", cert_path,
         "-days", "365",
-    ], check=True, capture_output=True)
+        "-extfile", san,
+    ])
 
-    os.remove(csr_path)
-    print(f"Implant certificate: {cert_path}")
-    print(f"Implant private key: {key_path}")
+    for scratch in (csr_path, ext_path):
+        try:
+            os.remove(scratch)
+        except OSError:
+            pass
+    print(f"Certificate: {cert_path}")
+    print(f"Private key: {key_path}")
     return cert_path, key_path
 
 
@@ -68,77 +145,30 @@ def generate_server_cert(
     ca_cert: str,
     ca_key: str,
     hostname: str,
-    output_dir: str = "."
+    output_dir: str = ".",
+    key_bits: int = 2048,
+    subject_alt_names: Optional[list[str]] = None,
 ) -> tuple[str, str]:
-    """Generate a certificate for the C2 server, signed by the CA."""
-    return generate_implant_cert(ca_cert, ca_key, f"{hostname}.server", output_dir)
+    """Generate a certificate for the C2 server, signed by the CA.
 
-
-def create_server_ssl_context(
-    server_cert: str,
-    server_key: str,
-    ca_cert: str,
-) -> ssl.SSLContext:
-    """Create an SSL context for the C2 server with mTLS."""
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    ctx.load_cert_chain(server_cert, server_key)
-    ctx.load_verify_locations(ca_cert)
-    ctx.verify_mode = ssl.CERT_REQUIRED  # Require client certificate (mTLS)
-    # Enforce minimum TLS 1.2
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-    return ctx
-
-
-def create_client_ssl_context(
-    client_cert: str,
-    client_key: str,
-    ca_cert: str,
-    pinned_cert_fingerprint: Optional[str] = None,
-) -> ssl.SSLContext:
-    """Create an SSL context for the implant client with mTLS and optional cert pinning.
-
-    Args:
-        pinned_cert_fingerprint: SHA-256 fingerprint of the server certificate
-            to pin. If set, only accept connections to that exact certificate.
+    `hostname` is both the CN and the default SAN, so `https://<hostname>` verifies.
     """
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    ctx.load_cert_chain(client_cert, client_key)
-    ctx.load_verify_locations(ca_cert)
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-
-    if pinned_cert_fingerprint:
-        # Custom cert pinning via hostname override
-        ctx.check_hostname = False  # We do our own verification below
-        ctx.verify_mode = ssl.CERT_REQUIRED
-
-        original_wrap = ctx.wrap_socket
-
-        def pinned_wrap_socket(sock, **kwargs):
-            wrapped = original_wrap(sock, **kwargs)
-            cert = wrapped.getpeercert(binary_form=True)
-            import hashlib
-            actual_fp = hashlib.sha256(cert).hexdigest()
-            if actual_fp != pinned_cert_fingerprint:
-                wrapped.close()
-                raise ssl.SSLCertVerificationError(
-                    f"Certificate pinning failed: expected {pinned_cert_fingerprint}, got {actual_fp}"
-                )
-            return wrapped
-
-        ctx.wrap_socket = pinned_wrap_socket
-
-    return ctx
+    return generate_implant_cert(
+        ca_cert, ca_key, hostname, output_dir,
+        key_bits=key_bits,
+        subject_alt_names=subject_alt_names or [hostname],
+        file_prefix=f"{hostname}.server",
+    )
 
 
 def get_cert_fingerprint(cert_path: str) -> str:
-    """Get the SHA-256 fingerprint of a certificate (for pinning)."""
+    """SHA-256 fingerprint of a certificate, lowercase hex without separators."""
     result = subprocess.run(
         ["openssl", "x509", "-in", cert_path, "-noout", "-fingerprint", "-sha256"],
         capture_output=True,
         text=True,
         check=True,
     )
-    # Output format: "sha256 Fingerprint=AA:BB:CC:..."
     output = result.stdout.strip()
     fp = output.split("=", 1)[1] if "=" in output else output
     return fp.replace(":", "").lower()
@@ -147,17 +177,194 @@ def get_cert_fingerprint(cert_path: str) -> str:
 def setup_certs(
     ca_dir: str = ".",
     server_hostname: str = "c2server",
+    subject_alt_names: Optional[list[str]] = None,
+    key_bits: int = 4096,
 ) -> dict:
-    """Convenience: generate a full CA + server cert in one call.
-    Returns a dict with all paths needed for the server."""
-    ca_cert, ca_key = generate_ca(ca_dir)
-    server_cert, server_key = generate_server_cert(ca_cert, ca_key, server_hostname, ca_dir)
-    server_fp = get_cert_fingerprint(server_cert)
+    """Generate a CA plus server and client certificates in one call.
 
+    Leaf keys are 2048-bit: OpenSSL 3.0 refuses anything smaller with
+    `EE_KEY_TOO_SMALL`, and 1024-bit RSA is not defensible anyway. The CA gets
+    `key_bits`.
+
+    Returns a dict with every path the `mtls:` config block wants, plus the
+    server fingerprint for pinning.
+    """
+    leaf_bits = max(2048, key_bits // 2)
+    ca_cert, ca_key = generate_ca(ca_dir, key_bits=key_bits)
+    server_cert, server_key = generate_server_cert(
+        ca_cert, ca_key, server_hostname, ca_dir,
+        key_bits=leaf_bits,
+        subject_alt_names=subject_alt_names or [server_hostname],
+    )
+    client_cert, client_key = generate_implant_cert(
+        ca_cert, ca_key, "c2client", ca_dir,
+        key_bits=leaf_bits,
+        subject_alt_names=["c2client"],
+        file_prefix="c2client",
+    )
     return {
         "ca_cert": ca_cert,
         "ca_key": ca_key,
         "server_cert": server_cert,
         "server_key": server_key,
-        "server_fingerprint": server_fp,
+        "client_cert": client_cert,
+        "client_key": client_key,
+        "server_fingerprint": get_cert_fingerprint(server_cert),
     }
+
+
+# --------------------------------------------------------------------------
+# SSL contexts
+# --------------------------------------------------------------------------
+
+def _load_chain(ctx: ssl.SSLContext, cert: str, key: str) -> None:
+    """load_cert_chain, with the path in the error when the PEM is unusable.
+
+    OpenSSL reports this as `[SSL] PEM lib (_ssl.c:3845)` with no indication of
+    which file it did not like, which is a miserable thing to debug on a config
+    with four certificate paths.
+    """
+    try:
+        ctx.load_cert_chain(cert, key)
+    except ssl.SSLError as exc:
+        raise ConfigError(
+            f"cannot load the certificate/key pair ({cert}, {key}): {exc}. "
+            "Both must be PEM files and the key must match the certificate."
+        ) from exc
+
+
+def _load_ca(ctx: ssl.SSLContext, ca_cert: str) -> None:
+    try:
+        ctx.load_verify_locations(ca_cert)
+    except (ssl.SSLError, OSError) as exc:
+        raise ConfigError(f"cannot load the CA certificate {ca_cert}: {exc}") from exc
+
+
+def create_server_ssl_context(
+    server_cert: str,
+    server_key: str,
+    ca_cert: str,
+) -> ssl.SSLContext:
+    """Server context that demands a client certificate signed by the CA."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    _load_chain(ctx, server_cert, server_key)
+    _load_ca(ctx, ca_cert)
+    ctx.verify_mode = ssl.CERT_REQUIRED
+    ctx.minimum_version = MIN_TLS_VERSION
+    return ctx
+
+
+def create_client_ssl_context(
+    client_cert: str,
+    client_key: str,
+    ca_cert: str,
+) -> ssl.SSLContext:
+    """Client context that presents our certificate and verifies the server's."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    _load_chain(ctx, client_cert, client_key)
+    _load_ca(ctx, ca_cert)
+    ctx.check_hostname = True
+    ctx.verify_mode = ssl.CERT_REQUIRED
+    ctx.minimum_version = MIN_TLS_VERSION
+    return ctx
+
+
+# --------------------------------------------------------------------------
+# requests integration
+# --------------------------------------------------------------------------
+
+class SSLContextAdapter(HTTPAdapter):
+    """A transport adapter that uses a prepared `SSLContext`.
+
+    `requests` refuses an `SSLContext` in `verify=`, so the context has to reach
+    urllib3 this way. When a fingerprint is given it is handed to urllib3 as
+    `assert_fingerprint`, which aborts the connection unless the peer's
+    certificate hashes to exactly that value.
+    """
+
+    def __init__(self, ssl_context: ssl.SSLContext, pinned_fingerprint: str | None = None):
+        self._ssl_context = ssl_context
+        self._pinned_fingerprint = pinned_fingerprint
+        super().__init__()
+
+    def init_poolmanager(self, *args, **kwargs):
+        kwargs["ssl_context"] = self._ssl_context
+        if self._pinned_fingerprint:
+            kwargs["assert_fingerprint"] = self._pinned_fingerprint
+        return super().init_poolmanager(*args, **kwargs)
+
+
+def create_client_session(
+    client_cert: str,
+    client_key: str,
+    ca_cert: str,
+    pinned_fingerprint: str | None = None,
+) -> requests.Session:
+    """A `requests.Session` that speaks mTLS, optionally pinned."""
+    ctx = create_client_ssl_context(client_cert, client_key, ca_cert)
+    session = requests.Session()
+    session.mount("https://", SSLContextAdapter(ctx, pinned_fingerprint))
+    return session
+
+
+# --------------------------------------------------------------------------
+# Config plumbing
+# --------------------------------------------------------------------------
+
+def mtls_enabled(cfg: Config) -> bool:
+    """Whether the config turns mTLS on. Absent block means off."""
+    block = cfg.get("mtls") or {}
+    return bool(block.get("enabled"))
+
+
+def _resolve(cfg: Config, value: str | None, label: str) -> str:
+    """Resolve a cert path from the config and check it exists."""
+    if not value:
+        raise ConfigError(
+            f"mtls.enabled is true but mtls.{label} is not set; point it at a PEM file"
+        )
+    path = cfg.resolve_path(value) if hasattr(cfg, "resolve_path") else os.path.abspath(value)
+    if not os.path.isfile(path):
+        raise ConfigError(f"mtls.{label} points at a missing file: {path}")
+    return path
+
+
+def server_ssl_context_from_config(cfg: Config) -> ssl.SSLContext | None:
+    """Server context from the `mtls:` block, or None when mTLS is off."""
+    if not mtls_enabled(cfg):
+        return None
+    block = cfg.get("mtls") or {}
+    ctx = create_server_ssl_context(
+        _resolve(cfg, block.get("server_cert"), "server_cert"),
+        _resolve(cfg, block.get("server_key"), "server_key"),
+        _resolve(cfg, block.get("ca_cert"), "ca_cert"),
+    )
+    return ctx
+
+
+def client_session_from_config(cfg: Config) -> requests.Session | None:
+    """Client session from the `mtls:` block, or None when mTLS is off.
+
+    Refuses to combine mTLS with `http.proxy`: a proxy that terminates TLS would
+    bypass both the client certificate and the pin, which is exactly the silent
+    downgrade this module exists to prevent. Failing loudly is the honest
+    option until proxied mTLS is actually implemented and tested.
+    """
+    if not mtls_enabled(cfg):
+        return None
+    if (cfg.get("http") or {}).get("proxy"):
+        raise ConfigError(
+            "mtls.enabled cannot be combined with http.proxy yet: the proxy would "
+            "terminate TLS, dropping the client certificate and the pin. Unset "
+            "http.proxy or disable mTLS."
+        )
+    block = cfg.get("mtls") or {}
+    pin = block.get("pinned_server_fingerprint")
+    if pin:
+        pin = str(pin).replace(":", "").lower()
+    return create_client_session(
+        _resolve(cfg, block.get("client_cert"), "client_cert"),
+        _resolve(cfg, block.get("client_key"), "client_key"),
+        _resolve(cfg, block.get("ca_cert"), "ca_cert"),
+        pinned_fingerprint=pin,
+    )
