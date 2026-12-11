@@ -593,8 +593,10 @@ class WebSocketServer:
                 return False
             if command.startswith("client kill"):
                 account, hostname = self.session_mgr.get_client_parts(session_id)
-                with self.session_mgr.lock:
-                    self.session_mgr.sessions.pop(session_id, None)
+                # Same call the HTTP path makes: drop the whole record (name,
+                # last_seen and queued commands) and re-activate the newest live
+                # session, so a WS kill cannot leave a dead id behind.
+                self.session_mgr.kill_session(session_id, reason="client kill")
                 print(f"{account}@{hostname} has been killed.")
                 return False
         return True

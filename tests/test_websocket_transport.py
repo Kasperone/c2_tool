@@ -334,6 +334,24 @@ class TestCommandParity:
         assert wait_for(lambda: (client.next_command() or "") == "client kill")
         assert wait_for(lambda: 1 not in sessions.sessions)
 
+    def test_client_kill_leaves_no_trace_behind(self, server, client, sessions, log):
+        """The whole record goes, exactly as the HTTP handler drops it.
+
+        Popping only `sessions` (what this path used to do) leaks the queue and
+        leaves `active_session_id` pointing at a dead id, so the next console
+        command is queued for a session that will never poll again.
+        """
+        sessions.queue_command("client kill")
+        assert wait_for(lambda: (client.next_command() or "") == "client kill")
+        assert wait_for(lambda: 1 not in sessions.sessions)
+        assert sessions.last_seen == {}
+        assert sessions.pending_commands == {}
+        assert sessions.active_session_id == 1
+        assert log.get_events() and any(
+            e["event_type"] == "session_killed" and "client kill" in e["detail"]
+            for e in log.get_events()
+        )
+
 
 @needs_websockets
 class TestLiveness:

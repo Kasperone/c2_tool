@@ -41,10 +41,37 @@ server:
   keep_alive_cmd: "date +%R"  # Linux
   # keep_alive_cmd: "time /T"  # Windows
 
+  # Session lifecycle. Every implant restart is a new session id
+  # (`user@host@epoch`), so dead ids accumulate. `sessions` shows their age,
+  # `kill <id>` and `prune [secs]` drop them from the console.
+  # With auto_switch_on_new_session: true, a newly registered implant becomes
+  # the active one when the old active session has not beaconed within
+  # auto_switch_quiet_seconds. Off by default so several implants do not move
+  # the console around underneath the operator.
+  auto_switch_on_new_session: false
+  # null derives it from the beacon interval (two full sleep periods plus
+  # jitter: ~144 s at the 60 s default), so a session that simply has not
+  # polled yet is never considered dead.
+  auto_switch_quiet_seconds: null
+
 # Activity logging (Phase 1)
 logging:
   enabled: true
   database: "c2_activity.db"
+
+# Operator console authentication (opt-in, console only).
+# enabled: true makes run_server.py refuse to start the console until a token is
+# presented with --token, $C2_OPERATOR_TOKEN, or the interactive prompt. Create
+# the first operator with:  python3 run_server.py --create-operator <username>
+# which prints the token once and stores only its SHA-256 digest.
+#
+# This authenticates the CONSOLE, not the implant channel: a valid encryption.key
+# is still the only credential an implant presents, and the wire format, paths
+# and Fernet envelope are unchanged. Leave this false for a local study setup.
+operator_auth:
+  enabled: false
+  database: "operators.db"   # resolved next to this config file
+  token: null                # avoid committing a token; prefer $C2_OPERATOR_TOKEN
 
 # Persistence (Phase 1) - used by persistence modules
 persistence:

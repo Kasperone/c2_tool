@@ -20,9 +20,10 @@
 > | Beacon jitter | ✅ ±jitter% sleep between polls |
 > | Activity logging | ✅ SQLite rows for sessions and commands; output attaches to the command that produced it |
 > | Command queue | ✅ FIFO per session, multiple commands queue in order (console shows queue depth) |
-> | Operator console | ✅ `sessions` / `use <id>` / `help` / `exit`, headless and TTY |
+> | Operator console | ✅ `sessions` / `use <id>` / `kill <id>` / `prune` / `help` / `exit`, headless and TTY |
+> | Operator auth | 🔶 **Console-only, opt-in** — `operator_auth.enabled: true` requires a token before the console starts; the implant channel is unchanged (the Fernet key is still its only credential) |
 > | Clean shutdown | ✅ `client kill`, Ctrl-C, `SIGTERM` and `SIGHUP` all close the PTY and stop the SOCKS listener |
-> | Tests | ✅ 436 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
+> | Tests | ✅ 506 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
 > | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
 > | mTLS | ✅ **Wired** (opt-in) — `mtls.enabled: true` makes the server require a client certificate and the client dial `https://` with the configured CA; `pinned_server_fingerprint` pins the server cert |
 > | WebSocket transport | 🔶 **Standalone module** — `run_websocket_client()` works, but `run_client.py` does not use it |
@@ -237,6 +238,39 @@ is `--config` → `$C2_CONFIG` → `./config.yaml` → the bundled `config/defau
 path you name explicitly must exist — a typo fails with
 `error: config file not found: …` instead of silently loading something else.
 
+### Operator authentication
+
+**Off by default**, and **console-only**. With `operator_auth.enabled: false` — the
+shipped default — `run_server.py` behaves exactly as it always has, which is what makes
+the two-terminal loopback walkthrough above work without a token.
+
+Turn it on when the server is reachable by anyone you would not hand a shell to:
+
+```bash
+python3 run_server.py --create-operator alice   # prints the token once, stores a SHA-256 digest
+python3 run_server.py --token <token>           # or export C2_OPERATOR_TOKEN=…, or be prompted
+python3 run_server.py --list-operators          # names and last logins, never tokens
+```
+
+```yaml
+operator_auth:
+  enabled: true
+  database: "operators.db"   # resolved next to the config file
+  token: null                # prefer $C2_OPERATOR_TOKEN; do not commit a token
+```
+
+Token precedence is `--token` → `operator_auth.token` → `$C2_OPERATOR_TOKEN` → an
+interactive `getpass` prompt. A rejected or missing token is a startup error (exit
+status 2) that names the command that fixes it, so it cannot be mistaken for a network
+failure.
+
+**What this does not do:** it does not authenticate the implant channel. A valid
+`encryption.key` remains the only credential an implant presents, and the wire format,
+paths and Fernet envelope are unchanged — `c2/server/handler.py` and the client do not
+import the auth module at all (`tests/test_operator_auth.py` pins that). Authenticating
+implants too would change the protocol on both sides and is a separate, coordinated
+change rather than something to land half-done.
+
 ---
 
 ## 🗂 Project structure
@@ -320,7 +354,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 
 ```bash
 pip install -r requirements.lock.txt           # exact pins; or -e ".[dev]" for loose
-python -m pytest -q                            # 436 tests, ~7s
+python -m pytest -q                            # 506 tests, ~7s
 python -m ruff check .                         # pyflakes + E9: real defects only
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python3 run_server.py --port 8080              # then point a client at it
@@ -356,7 +390,12 @@ is built versus planned.
 - `client report` runs `activity_report` on the implant, which has no server database;
   read reports on the server instead (see `USER_GUIDE.md` → Activity Reports).
 - The operator console is line-at-a-time, so implant output can interleave with typing.
-- Each client start is a new session, so a restart needs `sessions` → `use <new id>`.
+- Each client start is a new session, so a restart needs `sessions` → `use <new id>`
+  (or `prune` to clear the dead ones, or `server.auto_switch_on_new_session: true` to
+  follow the newest implant automatically).
+- **The implant channel is not authenticated.** A valid `encryption.key` is the only
+  credential an implant presents. Operator-console auth is opt-in and covers the
+  console only — see [Operator authentication](#operator-authentication).
 - The legacy pair is archived under `legacy/` and still binds port 80 from
   `settings.py`, so it needs root; `legacy/README.md` explains how to run it and why it
   is not the entry point.

@@ -23,9 +23,10 @@ c2_tool/
 │   │   ├── commands.py       # run_shell_command(), change_directory()
 │   │   └── pty_shell.py      # PTYSession: persistent shell via pty.fork()
 │   ├── server/
-│   │   ├── server.py         # run_server(): instantiates handler, session mgr, logging
+│   │   ├── server.py         # run_server(): handler, session mgr, logging, operator console
 │   │   ├── handler.py        # C2Handler (BaseHTTPRequestHandler) with profile-aware routing
-│   │   └── sessions.py       # SessionManager: centralized state, command queue
+│   │   ├── operator_auth.py  # console token auth (opt-in, console only, no wire change)
+│   │   └── sessions.py       # SessionManager: state, command queue, kill/prune, auto-switch
 │   ├── transport/
 │   │   ├── mtls.py           # CA/cert generation, SSL contexts, pinning — wired via mtls.enabled
 │   │   ├── socks_proxy.py    # SOCKS5 proxy (SOCKSProxy + Tunnel)
@@ -128,8 +129,11 @@ Every client-side command is prefixed with `client`:
 | `<any other text>` | Shell command (no prefix) |
 
 Server-side commands (operator console):
-- `sessions` — list connected sessions, with last-beacon age
+- `sessions` — list connected sessions, with last-beacon age and queued-command count
 - `use <id>` — switch active session
+- `kill <id>` — drop a session and its queue (does not signal the implant); a
+  non-session numeric argument is queued to the implant as `kill <pid>`
+- `prune [secs]` — drop sessions quiet longer than N seconds (default 300)
 - `help` / `?` — show the console commands
 - `exit` / `quit` — stop the server (Ctrl-C also works; closing stdin serves headless)
 - Anything else is queued for the active session's next beacon
@@ -139,10 +143,21 @@ Server-side commands (operator console):
 `SessionManager` (c2/server/sessions.py) holds all state:
 - `sessions` dict: {session_id: client_string}
 - `pending_commands` dict: {session_id: [command, ...]} — FIFO list, appended by the
-  operator and popped on each beacon. Guarded by `self.lock`; `queue_command()` returns
-  the depth so the console can report it
+ operator and popped on each beacon. Guarded by `self.lock`; `queue_command()` returns
+ the depth so the console can report it
 - `last_seen` dict: {session_id: monotonic timestamp} — powers the `(last beacon Ns ago)` column
 - `active_session_id`, `active_cwd`, `client_account`, `client_hostname`
+
+Session ids are `account@hostname@epoch`, so every implant restart is a new id and the
+old one is dead. `kill_session(session_id)` and `prune(max_age_seconds)` remove the
+whole record (name, timestamp and queue) — nothing in them signals an implant, which
+is what `client kill` is for. When the removed session was the active one the manager
+moves to the newest live session, or back to the id-1 sentinel when none are left.
+`server.auto_switch_on_new_session` (default false) makes a newly registered implant
+active when the old active one has been quiet longer than
+`server.auto_switch_quiet_seconds`; that threshold is derived from the beacon interval
+when unset. The switch is reported through `take_auto_switch()`, which the console
+polls, so the HTTP thread never prints.
 
 The server no longer blocks on `input()` during an HTTP request. Commands are
 queued asynchronously and delivered when the implant next beacons in.
@@ -164,9 +179,12 @@ server:
   max_upload_bytes: 67108864   # 64 MiB; 0 or null = unlimited (risky)
   input_timeout: null
   keep_alive_cmd: "date +%R"
+  auto_switch_on_new_session: false   # follow a new implant when the active one is quiet
+  auto_switch_quiet_seconds: null     # null derives it from the beacon interval
 logging:
   enabled: true
   database: "c2_activity.db"
+operator_auth: { enabled: false, database: "operators.db", token: null }
 mtls: { enabled: false, ca_cert: null, server_cert: null, pinned_server_fingerprint: null, ... }
 profile: null              # or "jquery_cdn" / "amazon_cdn"
 domain_fronting: { enabled: false, cdn_host: null, ... }
@@ -181,6 +199,25 @@ paths in the config — notably `logging.database` — must be resolved with
 `cfg.resolve_path(value)`, which anchors them to the config file's directory. The
 server and `activity_report` both use it, so the writer and the reader agree no
 matter which directory each process was started from.
+
+## Operator Authentication
+
+`c2/server/operator_auth.py`. **Opt-in and console-only.**
+
+- `operator_auth.enabled: true` makes `run_server()` authenticate the operator before
+  it creates the storage dir or binds a port, so a rejected operator leaves nothing
+  behind. Token precedence: `--token` → `operator_auth.token` → `$C2_OPERATOR_TOKEN` →
+  interactive `getpass` prompt. `ConfigError` (exit 2) otherwise.
+- `run_server.py --create-operator <username>` prints the token once and stores only
+  its SHA-256 digest; `--list-operators` shows names and last logins, never tokens.
+  `operator_auth.database` resolves against the config file like `logging.database`.
+- **The implant channel is deliberately not authenticated.** A valid `encryption.key`
+  is still the only credential an implant presents; `handler.py` and the client do not
+  import the module, and `tests/test_operator_auth.py` pins that with an AST check.
+  Authenticating implants is a protocol change on both sides — do not land it as an
+  afterthought to this.
+- Default `false` on purpose: the two-terminal loopback walkthrough in `README.md` must
+  keep working with no token.
 
 ## Malleable Profiles
 
@@ -301,7 +338,7 @@ Thread-safe via `threading.local()` connection per thread.
 - `incoming/` directory receives uploaded files — gitignore it
 - `temp.py` — scratch file, gitignore candidate
 - `c2_activity.db` — contains all captured outputs — gitignore it
-- `operators.db` — contains operator tokens — gitignore it
+- `operators.db` — operator console tokens (SHA-256 digests) — gitignore it
 - Certificate files (`*.crt`, `*.key`) — gitignore all
 
 ## Commit Identity

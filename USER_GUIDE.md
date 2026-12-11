@@ -231,11 +231,51 @@ These are typed directly at the server prompt:
 
 | Command        | Description                                      |
 |----------------|--------------------------------------------------|
-| `sessions`     | List all connected implants with their session IDs and last-beacon age |
+| `sessions`     | List all connected implants with their session IDs, last-beacon age and queued-command count |
 | `use <id>`     | Switch to a specific implant session              |
+| `kill <id>`    | Drop a session and everything queued for it. Does **not** signal the implant — use `client kill` for that. A `kill <pid>` whose argument is not a session id is still passed to the implant as a shell command |
+| `prune [secs]` | Drop every session quiet for longer than N seconds (default 300, or `server.auto_switch_quiet_seconds` when set) and print what it removed |
 | `help` / `?`   | Show the available console commands               |
 | `exit` / `quit`| Stop the server (Ctrl-C also works)               |
 | Anything else  | Queued as a command for the active implant        |
+
+Every implant restart registers a **new** session id (`user@host@epoch`), so a
+restarted implant leaves its previous id behind. `sessions` shows how long ago each
+one beaconed; `prune` clears the dead ones in bulk, or `kill <id>` for one.
+
+Set `server.auto_switch_on_new_session: true` to make a newly registered implant the
+active session automatically when the old active one has gone quiet (quiet means no
+beacon for `server.auto_switch_quiet_seconds`, which defaults to two full jittered
+beacon intervals — about 144 s at the 60 s default). It is **off** by default so an
+operator running several implants is not moved around underneath their typing; the
+console prints a line when it does switch.
+
+### Operator Authentication (opt-in)
+
+The console used to be whatever stdin was attached. `operator_auth.enabled: true` puts
+a token check in front of it:
+
+```bash
+python run_server.py --create-operator alice   # prints the token once; stores only a digest
+python run_server.py --token <token>           # or export C2_OPERATOR_TOKEN=…, or be prompted
+python run_server.py --list-operators          # usernames and last logins, never tokens
+```
+
+```yaml
+operator_auth:
+  enabled: true
+  database: "operators.db"   # resolved next to the config file
+  token: null                # prefer $C2_OPERATOR_TOKEN
+```
+
+**Off by default**, so the two-terminal loopback walkthrough in this guide needs no
+token. When it is on, a missing or rejected token stops the server at startup with a
+message naming the fix, rather than starting a console nobody vetted.
+
+**What it does not do:** it does not authenticate the implant channel. A valid
+`encryption.key` remains the only credential an implant presents, and the wire format
+is unchanged. If you need the implant channel authenticated too, that is a protocol
+change on both sides and is not implemented here.
 
 ---
 
@@ -598,7 +638,12 @@ Read this honestly before using it:
   AsyncC2Server("127.0.0.1", 9090).start()   # Ctrl-C to stop
   ```
 
-- Operators authenticate with tokens stored in `operators.db`.
+- Operators authenticate with tokens stored in `operators.db`. That is the same table
+  schema the team server's `operator_auth` uses, so pointing both at one file lets
+  either recognise the other's operators — but `multi_op` uses `operators.db` in the
+  current directory while the team server resolves it next to its config, and by
+  default they are different files. Console credentials on the team server are opt-in
+  and cover the console only — see §6.
 
 This is a deliberate demotion: making the real server multi-operator means sharing
 `SessionManager` across a synchronous and an async server, which is a rewrite, not a
@@ -958,7 +1003,7 @@ certificate signed by your CA is rejected if its fingerprint is not the one conf
 config.yaml            # Contains your real keys
 *.crt, *.key           # Certificates
 c2_activity.db         # Engagement data
-operators.db           # Operator tokens
+operators.db           # Operator token digests (console auth)
 incoming/              # Exfiltrated files
 temp.py                # Scratch files
 packages.microsoft.gpg # Stray files

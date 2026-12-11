@@ -86,7 +86,7 @@ each `client …` prefix hands to its module.
 | 15 | Multi-operator | 🔶 **standalone lab module** | `multi_op.py` runs its own aiohttp server with `OperatorAuth` SQLite. It imports neither `SessionManager` nor the activity log, so it is a second, separate server with its own sessions — not multi-operator on the real one. `server start` also blocks in `web.run_app()`, so it stalls the implant that issues it. Demoted deliberately: sharing state means a sync/async rewrite |
 | 16 | DNS tunnelling | ✅ wired | `client dns` → own listener inside the module, separate from the beacon |
 | 17 | **Dynamic module loading** (server → client) | 🔶 **library-only** | `execute_from_source()` exists with **0 callers**. The client loads modules from disk only. (It no longer leaks its temp file when the inline module raises.) |
-| 18 | Operator authentication | 🔶 **library-only** | `OperatorAuth` exists in `multi_op` only; the real server has none |
+| 18 | Operator authentication | 🔶 **console-only, opt-in** | `operator_auth.enabled: true` makes `run_server.py` require an operator token before the console starts (`--token` / `$C2_OPERATOR_TOKEN` / prompt), with tokens stored as SHA-256 digests in `operators.db`. The implant channel is deliberately **not** authenticated — a valid `encryption.key` remains its only credential, and the wire format is unchanged. Off by default so a loopback study setup needs no token |
 | 19 | Compiled implant (Go/Rust) | ⬜ absent | out of scope for this tree |
 | 20 | Kill date | ⬜ **absent** | no code |
 | 21 | Working-hours restriction | ⬜ **absent** | no code |
@@ -199,15 +199,41 @@ each `client …` prefix hands to its module.
     the implant. That is now stated in the docs and the module, and `run()` no longer
     reports "started" for a server that has already stopped. Making the real server
     multi-operator remains a sync/async rewrite, deliberately out of scope.
+11. ~~**The real server had no operator authentication at all.**~~ **Fixed for the
+    console, opt-in.** `operator_auth.enabled: true` makes `run_server.py` refuse to
+    bind until it has an operator token — `--token`, then `operator_auth.token`, then
+    `$C2_OPERATOR_TOKEN`, then an interactive prompt when stdin is a terminal. The
+    first operator is created out of band with
+    `python3 run_server.py --create-operator <username>`, which prints the token once
+    and stores only its SHA-256 digest in `operators.db` (anchored to the config
+    file's directory). `--list-operators` shows names and last logins, never tokens.
+    Verified live: with auth on, a missing database, a wrong token and a headless start
+    with no token each fail with an actionable message and exit status 2; with a valid
+    token the console comes up "authenticated as alice" and a command still round-trips
+    to a live implant.
+    **The design decision, stated plainly:** the implant channel is *not*
+    authenticated. A valid `encryption.key` remains the only credential an implant
+    presents; `c2/server/handler.py` and the client are untouched, so the wire format,
+    paths and Fernet envelope are exactly as before. Authenticating implants would
+    change the protocol on both sides and is a separate, coordinated change.
+    Default is off so a loopback study setup needs no token.
 
 ---
 
 ## Known defects still open
 
 1. **Mismatched keys look like a hang.** Mitigated: the client warns on HTTP 400.
-2. **Each client start is a new session** (`user@host@epoch`). After a restart the dead
-   id stays active; the console shows last-beacon age and warns after 120 s, but there
-   is no auto-switch or prune.
+2. ~~**Each client start is a new session, and the dead one stayed active.**~~ **Fixed.**
+   Session ids are still `user@host@epoch`, but the lifecycle is now explicit:
+   `sessions` shows last-beacon age and queued-command count, `kill <id>` and
+   `prune [secs]` drop a dead session's whole record (name, timestamp, queue), and
+   dropping the active one moves the pointer to the newest live session instead of
+   leaving commands addressed to a corpse. `server.auto_switch_on_new_session`
+   (default `false`) follows a newly registered implant when the old active one has
+   been quiet for two jittered beacon intervals. The id-1 sentinel is also no longer
+   sticky: a fresh server adopts the first implant that registers. Verified live:
+   three restarts produce three sessions that `prune 0` removes, and the next command
+   lands on the surviving implant.
 3. **`browser_cookies` does not decrypt on Linux or macOS.** The Windows path uses DPAPI;
    the Linux path now says so explicitly instead of looking up a keyring secret and
    discarding it. Cookie values come back base64-encoded.
@@ -228,11 +254,12 @@ Still open, in priority order:
    (stage 2) and domain fronting (stage 3) are still reference code. Wire them behind
    config both sides read, or delete the dead YAML; half-wired is the worst state for a
    teaching repo.
-2. **Session lifecycle** — offer `kill`/prune for dead sessions and an option to
-   auto-switch to the newest implant on registration.
 
 Do not start new modules or channels until 1 lands; the tree already has 18
 modules and the gaps are in the core.
+
+Session lifecycle (the previous item 2) is done: see Fixed #2 — `kill`/`prune`,
+auto-switch, and the first-implant adoption.
 
 ## Development scaffolding
 
@@ -240,7 +267,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 436 tests, ~7 s, hermetic (no network, no root) |
+| `tests/` | 506 tests, ~7 s, hermetic (no network, no root) |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, plus a loopback smoke test that asserts a session registers and a command round-trips. No type checker yet: `mypy --ignore-missing-imports` still finds ~60 issues |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]`; console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |
@@ -273,4 +300,6 @@ Limits worth knowing before designing around them:
   WebSocket and domain fronting are still reference code.
 - **In-process session state** — restarting the server loses sessions and every pending
   command; only the activity DB survives.
-- **No operator authentication** on the real server.
+- **The implant channel is not authenticated** — a valid `encryption.key` is the only
+  credential an implant presents. Operator-console auth (`operator_auth.enabled`) is
+  opt-in and covers the console only, by design.
