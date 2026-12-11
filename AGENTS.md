@@ -189,7 +189,6 @@ transport: { type: "http", ws_port: 8765, ws_path: "/ws" }  # type: http | webso
 operator_auth: { enabled: false, database: "operators.db", token: null }
 mtls: { enabled: false, ca_cert: null, server_cert: null, pinned_server_fingerprint: null, ... }
 profile: null              # or "jquery_cdn" / "amazon_cdn"
-domain_fronting: { enabled: false, cdn_host: null, ... }
 payload: { output_format: "exe", ... }
 ```
 
@@ -230,6 +229,32 @@ Profiles in `config/profiles/*.yaml` define:
 - `post_key` for POST request form fields
 
 Activate via `profile: jquery_cdn` in default.yaml or `C2_PROFILE` env var.
+
+## Transports
+
+`transport.type` selects the **command channel**; both entry points read it, so the two
+sides cannot disagree.
+
+| Value | What happens |
+|---|---|
+| `http` (default) | The implant polls `GET <request uri>` every `beacon.sleep_seconds` |
+| `websocket` | The implant holds one connection open on `transport.ws_port`; each connection thread drains the shared `SessionManager` queue between `recv()` timeouts |
+
+- The HTTP listener is **always bound**, in both modes, because file transfer and the
+  mTLS-wrapped endpoints stay HTTP. `websocket` therefore adds a port rather than
+  replacing one, and the server refuses `transport.ws_port == network.port` because the
+  stdlib HTTP server cannot upgrade a connection in place.
+- `mtls.enabled` independently upgrades either channel to TLS. It cannot be combined with
+  `http.proxy` (the proxy would terminate TLS and drop the client certificate and pin).
+- Selection lives in `c2/transport/selection.py`, kept dependency-free so the server can
+  validate config and fail before binding, and can defer importing the optional
+  `websockets` package until the answer is actually "websocket".
+- Both paths must share the semantics, not just the envelope: `client kill` goes through
+  `SessionManager.kill_session()` and results go through `record_output()` on either
+  transport. Do not add a transport-specific reimplementation of either.
+- **There is no third transport.** Domain fronting was removed rather than left
+  half-wired — see `FEATURE_ROADMAP.md` → Fixed #12. Do not re-add a `domain_fronting:`
+  block without an implementation and a test that does not need a CDN you control.
 
 ## Plugin System
 

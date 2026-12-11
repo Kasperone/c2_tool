@@ -22,7 +22,7 @@ educational use only.
 ## Architecture — where things live
 
 - `config/default.yaml` — **the runtime config**: network, encryption, http paths,
-  beacon, server, logging, persistence, mtls, domain_fronting, profile, payload
+  beacon, server, logging, persistence, transport, mtls, operator_auth, profile, payload
 - `config/config.py` — `Config` accessor, `load_config()`, `ConfigError`, `get_port()`.
   Resolution: `--config` / positional → `$C2_CONFIG` → `./config.yaml` → `default.yaml`
 - `config/profile_handler.py` — `build_uri()`, `build_request_headers()`, profile load
@@ -83,6 +83,8 @@ educational use only.
 - Modify `c2/crypto/encryption.py` except to fix a real defect — it is the security core
 - Add features to the scripts in `legacy/` — they are archived for reading, not
   maintained
-- Treat the `domain_fronting:` or profile `data:` YAML blocks as working features —
-  nothing reads them at runtime yet. `mtls:` **is** read now (see
-  `c2/transport/mtls.py`), so do not "helpfully" delete it as dead config.
+- Treat the profile `data:` YAML block as a working feature — nothing reads it at
+  runtime yet. `mtls:` and `transport:` **are** read now (see `c2/transport/mtls.py`
+  and `c2/transport/selection.py`), so do not "helpfully" delete them as dead config.
+- Re-add a `domain_fronting:` block. It was removed in #67 because nothing read it and
+  no honest test exists without a CDN you control; see `FEATURE_ROADMAP.md` → Fixed #12.

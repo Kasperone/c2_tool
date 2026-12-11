@@ -16,7 +16,6 @@ MAPPING_SECTIONS = (
     "persistence",
     "transport",
     "mtls",
-    "domain_fronting",
     "operator_auth",
     "payload",
 )
