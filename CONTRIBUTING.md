@@ -22,11 +22,16 @@ source of truth — it declares `requires-python = ">=3.10"` and the optional ex
 ## Before you open a PR
 
 ```bash
-python -m pytest -q                      # must pass; currently 100+ tests, ~4s
+python -m pytest -q                      # must pass; currently 386 tests, ~6s
+python -m ruff check .                   # must pass; pyflakes + E9, real defects only
 python -m compileall -q c2 config payloads run_server.py run_client.py generate_payload.py
 python run_server.py --port 8080         # then, in another shell:
 python run_client.py --host 127.0.0.1 --port 8080 --sleep 1
 ```
+
+`ruff` is part of the `[dev]` extra. It runs with the pyflakes rules only, so a
+clean run means no undefined names, unused imports or unused locals — not a style
+verdict. Do not run `ruff format` across the tree; a reformat buries the real diff.
 
 The loopback run matters: unit tests cannot catch a broken entry point or a
 mismatched encoder, and both have happened here. Confirm a session registers, a
@@ -45,7 +50,8 @@ command dispatches, and output comes back before you push.
 ## Code conventions
 
 - Python 3.10+; use `int | None` unions rather than `Optional[int]`.
-- Type annotations on public functions.
+- Type annotations on public functions. No type checker is wired up yet; the lint gate
+  below covers undefined names and unused code, not annotations.
 - **Stdlib only for the server.** No Flask/FastAPI — `http.server` is deliberate.
 - **No async in the beacon loop or server core.** The implant is synchronous by
   design; `multi_op` and the WebSocket transport are the only async code.

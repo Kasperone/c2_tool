@@ -9,8 +9,6 @@ import os
 import sys
 import subprocess
 import socket
-import struct
-import time
 import concurrent.futures
 from typing import Optional
 

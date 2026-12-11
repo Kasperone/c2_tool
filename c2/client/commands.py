@@ -1,4 +1,4 @@
-from os import chdir, getcwd, path
+from os import chdir, getcwd
 from subprocess import run, PIPE, STDOUT
 
 

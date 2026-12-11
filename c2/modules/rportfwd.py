@@ -5,7 +5,6 @@ the C2 channel back to a local listener on the operator's machine."""
 import socket
 import threading
 import select
-import time
 from typing import Optional
 
 

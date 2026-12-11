@@ -6,7 +6,6 @@ Regression tests for #45. `_get_db_path()` used to return the raw config string
 log database found" and looked like an empty log. `C2_ACTIVITY_DB` was read
 nowhere.
 """
-import sqlite3
 
 import pytest
 

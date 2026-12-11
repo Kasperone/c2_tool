@@ -4,7 +4,6 @@ No external dependencies (nmap). Works from the implant without touching disk.""
 import socket
 import concurrent.futures
 import time
-from typing import Optional
 
 
 def scan_ports(host: str, ports: list[int], timeout: float = 2.0, max_threads: int = 50) -> dict:

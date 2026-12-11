@@ -9,6 +9,29 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: ruff (pyflakes)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "ruff>=0.6"
+
+      - name: Lint
+        # Pyflakes only (`F`) plus `E9`: undefined names, unused imports, unused
+        # locals, broken %-format strings. No cosmetic rules, so this stays a
+        # real-defect gate rather than a reformat. `ruff format` is deliberately
+        # NOT run here.
+        run: python -m ruff check .
+
   test:
     name: pytest (py${{ matrix.python }})
     runs-on: ubuntu-latest

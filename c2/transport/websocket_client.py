@@ -98,7 +98,6 @@ class WebSocketServer:
 
     async def handler(self, websocket, path):
         """Handle incoming WebSocket connections."""
-        client_id = None
         session_id = None
 
         try:
@@ -119,7 +118,6 @@ class WebSocketServer:
 
                     session_id = self.session_mgr.register_client(client_str)
                     self._connected_clients[session_id] = websocket
-                    client_id = client_str
                     print(f"WebSocket client connected: session {session_id}")
 
                     if self.activity_log:

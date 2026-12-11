@@ -6,7 +6,6 @@ import socket
 import struct
 import threading
 import select
-import time
 from typing import Optional
 
 
@@ -109,6 +108,12 @@ class Tunnel:
                 return False
 
             methods = self.client_sock.recv(nmethods)
+            if not methods:
+                return False
+            if 0x00 not in methods:
+                # No acceptable method: RFC 1928 says answer 0xFF and close.
+                self.client_sock.send(struct.pack("!BB", 0x05, 0xFF))
+                return False
 
             # Respond: version 5, no auth required
             self.client_sock.send(struct.pack("!BB", 0x05, 0x00))

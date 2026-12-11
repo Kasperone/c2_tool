@@ -6,6 +6,7 @@ Usage:
     webcam list                    # List available cameras
 """
 
+import importlib.util
 import os
 import sys
 import subprocess
@@ -107,14 +108,12 @@ def _capture_photo(output_path: str) -> str:
     """Capture a single photo from the webcam."""
     if sys.platform == "linux":
         # Try fswebcam first (lightweight)
-        fswebcam_result = _run_cmd(
-            f"fswebcam -r 1280x720 --no-banner {output_path} 2>&1", shell=True
-        )
+        _run_cmd(f"fswebcam -r 1280x720 --no-banner {output_path} 2>&1", shell=True)
         if os.path.exists(output_path):
             return f"Photo captured: {output_path} ({_file_size(output_path)})"
 
         # Fallback: v4l2-ctl + ffmpeg
-        v4l_result = _run_cmd(
+        _run_cmd(
             f"v4l2-ctl --device=/dev/video0 --stream-mmap=3 --stream-to={output_path} --stream-count=1 2>&1",
             shell=True
         )
@@ -124,15 +123,11 @@ def _capture_photo(output_path: str) -> str:
         return "Webcam capture failed on Linux (need fswebcam or v4l2-utils)"
 
     elif sys.platform == "darwin":
-        # macOS: use screenshot utility or OpenCV
-        import importlib
-        try:
-            from PIL import Image
-            import numpy as np
-        except ImportError:
-            return "Webcam capture requires numpy (pip install numpy)"
+        # OpenCV is the only capture path here; check for it rather than for
+        # numpy/PIL, which the old code imported and never used.
+        if importlib.util.find_spec("cv2") is None:
+            return "Webcam capture requires opencv-python (pip install opencv-python)"
 
-        # Try to capture using imageio or OpenCV as fallback
         try:
             import cv2
             cap = cv2.VideoCapture(0)
@@ -143,27 +138,19 @@ def _capture_photo(output_path: str) -> str:
                     cap.release()
                     return f"Photo captured: {output_path} ({_file_size(output_path)})"
                 cap.release()
-        except (ImportError, Exception):
+        except Exception:
             pass
 
         return "Webcam capture failed on macOS (need opencv-python for camera access)"
 
     elif sys.platform == "win32":
         # Windows: try DirectShow via ffmpeg
-        ff_result = _run_cmd(
+        _run_cmd(
             f'ffmpeg -f dshow -i video="Integrated Camera" -frames:v 1 -y {output_path} 2>&1',
             shell=True
         )
         if os.path.exists(output_path):
             return f"Photo captured: {output_path} ({_file_size(output_path)})"
-
-        # Fallback: use pyautogui if available (limited)
-        try:
-            from PIL import Image
-            # This won't work without a camera library, but try alternative
-            return "Webcam capture requires a camera library (pip install imageio[ffmpeg])"
-        except ImportError:
-            pass
 
         return "Webcam capture failed on Windows (need ffmpeg with dshow support)"
 
@@ -191,7 +178,7 @@ def _record_video(duration: int, output_path: str) -> str:
     else:
         return "Video recording not supported on this platform"
 
-    result = _run_cmd(cmd, shell=True)
+    _run_cmd(cmd, shell=True)
     if os.path.exists(output_path):
         return f"Recording saved: {output_path} ({_file_size(output_path)})"
     return "Video recording failed"

@@ -5,12 +5,9 @@ and shared session state backed by SQLite."""
 
 from __future__ import annotations
 
-import asyncio
-import json
 import hashlib
 import secrets
 import sqlite3
-import os
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -159,7 +156,8 @@ class AsyncC2Server:
 
     async def handle_command_output(self, request: web.Request) -> web.Response:
         """Receive command output from implant."""
-        operator = self._require_auth(request)
+        # Auth is enforced by the call itself (it raises 401); the name is unused.
+        self._require_auth(request)
         try:
             data = await request.json()
         except Exception:
@@ -175,7 +173,8 @@ class AsyncC2Server:
 
     async def handle_operator_command(self, request: web.Request) -> web.Response:
         """Operator sends a command to a specific session."""
-        operator = self._require_auth(request)
+        # Auth is enforced by the call itself (it raises 401); the name is unused.
+        self._require_auth(request)
         try:
             data = await request.json()
         except Exception:
@@ -195,7 +194,7 @@ class AsyncC2Server:
 
     async def handle_operator_sessions(self, request: web.Request) -> web.Response:
         """List all sessions visible to the operator."""
-        operator = self._require_auth(request)
+        self._require_auth(request)
         sessions = []
         for sid, sess in self._sessions.items():
             sessions.append({"session_id": sid, **sess})
@@ -225,7 +224,7 @@ class AsyncC2Server:
         app.router.add_post("/api/operator/create", self.handle_create_operator)
 
         print(f"Async C2 server starting on {self.host}:{self.port}")
-        print(f"Operator auth: token-based (use Authorization: Bearer <token>)")
+        print("Operator auth: token-based (use Authorization: Bearer <token>)")
         web.run_app(app, host=self.host, port=self.port)
 
 

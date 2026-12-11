@@ -7,7 +7,6 @@ import platform
 import subprocess
 import socket
 import getpass
-from typing import Optional
 
 
 def run(args: list[str]) -> str:

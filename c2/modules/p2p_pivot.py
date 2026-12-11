@@ -5,7 +5,6 @@ connections from other implants on the same segment, and forwards their traffic.
 import socket
 import threading
 import select
-import time
 from typing import Optional
 
 
