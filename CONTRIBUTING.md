@@ -12,8 +12,31 @@ pre-built payloads.
 ```bash
 git clone https://github.com/Kasperone/c2_tool && cd c2_tool
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -r requirements.lock.txt          # reproducible: exact pins, resolved tree
+pip install --no-deps -e .                    # the package itself
 ```
+
+### Which dependency file to edit
+
+| File | Role | Do you edit it? |
+|---|---|---|
+| `pyproject.toml` | **Source of truth.** `requires-python`, core deps, extras | Yes — this is the only file you edit |
+| `requirements.lock.txt` | Generated pin of core + `[dev]`, with the whole transitive tree | No — regenerate it (below) |
+| `requirements.txt` | Loose path: bare names, no versions, for a quick "just make it run" | Only if the core dependency list itself changes |
+
+Add or bump a dependency in `pyproject.toml`, then regenerate the lock:
+
+```bash
+pip install pip-tools
+python -m piptools compile --extra dev --strip-extras \
+    --output-file requirements.lock.txt pyproject.toml
+```
+
+CI has a `tests on the lockfile` job that installs from `requirements.lock.txt`, and
+`tests/test_lockfile.py` fails if `pyproject.toml` declares something the lock does not
+pin, or if a lock pin falls below a declared floor. That check is static on purpose: a
+"recompile and diff" job would go red whenever an unrelated transitive package
+published a release, which teaches people to ignore it.
 
 `requirements.txt` still works for the minimal path, but `pyproject.toml` is the
 source of truth — it declares `requires-python = ">=3.10"` and the optional extras

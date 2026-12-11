@@ -181,12 +181,17 @@ the single most useful thing in this repo for understanding detection.
 ```bash
 git clone https://github.com/Kasperone/c2_tool && cd c2_tool
 python3 -m venv .venv && source .venv/bin/activate     # optional
-pip install -r requirements.txt
+pip install -r requirements.txt    # or requirements.lock.txt for exact pins
 ```
 
 `requests`, `PyYAML`, `cryptography`, and `pyzipper` are all you need to run the server
 and client. `aiohttp`, `websockets`, and `inputimeout` are for the optional modules and
 the console timeout.
+
+`requirements.txt` lists the names with no versions, which is the friendliest way to get
+started. Use `requirements.lock.txt` instead if you want the exact versions this repo's
+CI runs against — it pins the core four plus the whole transitive tree. Regenerating it
+is covered in [`CONTRIBUTING.md`](CONTRIBUTING.md#which-dependency-file-to-edit).
 
 ### 1. Start the server
 
@@ -314,7 +319,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 ## 🛠 Development
 
 ```bash
-pip install -e ".[dev]"                        # deps + pytest + ruff
+pip install -r requirements.lock.txt           # exact pins; or -e ".[dev]" for loose
 python -m pytest -q                            # 403 tests, ~6s
 python -m ruff check .                         # pyflakes + E9: real defects only
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
@@ -322,9 +327,9 @@ python3 run_server.py --port 8080              # then point a client at it
 ```
 
 CI runs `ruff` (pyflakes and `E9` only — undefined names, unused imports and locals,
-broken `%`-format strings), the tests on Python 3.10 and 3.12, then a loopback smoke
-test that asserts a session registers and a command round-trips. Read
-[CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
+broken `%`-format strings), the tests on Python 3.10 and 3.12, a run installed from
+`requirements.lock.txt`, then a loopback smoke test that asserts a session registers and
+a command round-trips. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
 
 `ruff` is a defect gate, not a style verdict: no import sorting, no pyupgrade, no
 line-length rules, and `ruff format` is not run. A type checker is **not** wired up yet —
