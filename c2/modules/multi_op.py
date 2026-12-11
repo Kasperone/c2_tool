@@ -1,7 +1,23 @@
-"""Multi-operator support — async server with authentication and shared session state.
-Replaces the singleton synchronous server with an async HTTP server (aiohttp)
-that supports multiple concurrent operators, per-operator authentication,
-and shared session state backed by SQLite."""
+"""Standalone async operator server — a lab module, not the team server.
+
+`AsyncC2Server` is an aiohttp server with token authentication and its own
+in-memory session table. It shares **nothing** with `c2/server/server.py`: not
+`SessionManager`, not the command queue, not the activity log. An implant that
+registers here is invisible to the real server's operator console, and vice
+versa. Two `AsyncC2Server` instances also do not share state.
+
+So "multi-operator" here means "several operators on *this* server" — not
+"several operators on the team server". Wiring it into the real one is a
+rewrite (it would drag async into the core), tracked separately; until then
+read this as a small, self-contained example of token auth and an async queue.
+
+Known limitation: `server start` calls `web.run_app()`, which blocks until the
+server stops. Invoked as `client multiop server start`, it therefore stalls the
+implant's beacon loop for the lifetime of that server and the console stops
+answering — `server stop` can never be reached from the same implant. Treat
+this module as something to run in a lab with the module imported directly, not
+as a command you fire at a live implant.
+"""
 
 from __future__ import annotations
 
@@ -233,18 +249,24 @@ _async_server: Optional[AsyncC2Server] = None
 
 
 def run(args: list[str]) -> str:
-    """Module entry point for multi-operator server management.
+    """Module entry point. A standalone lab server, not the team server.
 
     Usage:
-        multiop server start [host:0.0.0.0] [port:8080]
+        multiop server start [host:0.0.0.0] [port:8080]   # blocks until stopped
         multiop server stop
         multiop operator create <username>
         multiop operator list
+
+    Sessions registered here are separate from `c2/server/server.py`; see the
+    module docstring.
     """
     global _async_server
 
     if not args:
-        return "Usage: multiop server|operator"
+        return (
+            "Usage: multiop server start|stop | operator create|list\n"
+            "Standalone lab server: it does not share sessions with the team server."
+        )
 
     if args[0] == "server":
         if len(args) < 2:
@@ -265,8 +287,15 @@ def run(args: list[str]) -> str:
                 return "Async C2 server already running"
 
             _async_server = AsyncC2Server(host, port)
+            # run_app() blocks until the server stops, so control only returns here
+            # after shutdown. Saying "started" before it ran would be a lie.
             _async_server.start()
-            return f"Async C2 server started on {host}:{port}"
+            _async_server = None
+            return (
+                f"Standalone async server on {host}:{port} has stopped.\n"
+                "Note: it shares no sessions with the team server and blocked this "
+                "implant's beacon loop while it ran."
+            )
 
         elif args[1] == "stop":
             if _async_server is None:

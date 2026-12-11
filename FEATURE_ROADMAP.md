@@ -83,7 +83,7 @@ each `client …` prefix hands to its module.
 | # | Feature | Status | Reality |
 |---|---|---|---|
 | 14 | P2P / pivot links | ✅ wired | `client p2p` → module owns its own sockets, separate from the beacon |
-| 15 | Multi-operator | 🔶 **partial** | `multi_op.py` runs its own aiohttp server with `OperatorAuth` SQLite. It does **not** share `SessionManager`, so it is a second, separate server — not multi-operator on the real one |
+| 15 | Multi-operator | 🔶 **standalone lab module** | `multi_op.py` runs its own aiohttp server with `OperatorAuth` SQLite. It imports neither `SessionManager` nor the activity log, so it is a second, separate server with its own sessions — not multi-operator on the real one. `server start` also blocks in `web.run_app()`, so it stalls the implant that issues it. Demoted deliberately: sharing state means a sync/async rewrite |
 | 16 | DNS tunnelling | ✅ wired | `client dns` → own listener inside the module, separate from the beacon |
 | 17 | **Dynamic module loading** (server → client) | 🔶 **library-only** | `execute_from_source()` exists with **0 callers**. The client loads modules from disk only. (It no longer leaks its temp file when the inline module raises.) |
 | 18 | Operator authentication | 🔶 **library-only** | `OperatorAuth` exists in `multi_op` only; the real server has none |
@@ -189,6 +189,16 @@ each `client …` prefix hands to its module.
    which teaches people to ignore it. Verified: the lock installs into a clean target
    and the suite passes on it; deleting a declaration from the lock, adding a dependency
    to `pyproject.toml` without regenerating, and lowering a pin all fail the tests.
+10. ~~**`multi_op` implied it shared the team server's state.**~~ **Demoted, not fixed.**
+    It imports neither `SessionManager` nor the activity log (asserted by AST in
+    `tests/test_multi_op_standalone.py`), so calling it "multi-operator" was misleading.
+    Module docstring, `run()` help, `USER_GUIDE.md`, `README.md` and `AGENTS.md` now
+    describe it as a standalone lab server. While verifying that, `server start` turned
+    out to block for the life of the process — `web.run_app()` returns only at shutdown —
+    so firing it at an implant stalls that implant's beacon loop and the console loses
+    the implant. That is now stated in the docs and the module, and `run()` no longer
+    reports "started" for a server that has already stopped. Making the real server
+    multi-operator remains a sync/async rewrite, deliberately out of scope.
 
 ---
 

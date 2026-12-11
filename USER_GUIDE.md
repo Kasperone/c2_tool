@@ -570,16 +570,39 @@ client dns client query example.com mykey sid1 "data here"  # Client query
 
 Requires DNS delegation of the tunnel domain to the implant host.
 
-#### Multi-Operator Server
+#### Standalone Async Server (`multi_op`)
 
-Run an async server that supports multiple operators simultaneously:
+A small aiohttp server with token authentication and its own session table. It is a
+**lab module**, not the team server:
+
+Operators are created and listed with the module:
 
 ```
-client multiop server start 0.0.0.0 9090       # Start multi-op server
-client multiop operator create alice            # Create operator with token
+client multiop operator create alice            # create an operator + token
+client multiop operator list
 ```
 
-Operators authenticate with tokens stored in `operators.db`.
+Read this honestly before using it:
+
+- **Separate state.** Sessions registered here are not visible to
+  `run_server.py`, and its command queue is separate from the team server's. Two
+  instances of it do not share state either. It is "several operators on *this*
+  server", not "several operators on the team server".
+- **Do not start it from the console.** `client multiop server start` runs
+  `web.run_app()` to completion, so it stalls that implant's beacon loop for as long as
+  the server is up: the console stops hearing from that implant, and nothing can be
+  delivered to stop it. Call the module directly in a lab instead:
+
+  ```python
+  from c2.modules.multi_op import AsyncC2Server
+  AsyncC2Server("127.0.0.1", 9090).start()   # Ctrl-C to stop
+  ```
+
+- Operators authenticate with tokens stored in `operators.db`.
+
+This is a deliberate demotion: making the real server multi-operator means sharing
+`SessionManager` across a synchronous and an async server, which is a rewrite, not a
+small feature.
 
 #### Generic Module Execution
 
