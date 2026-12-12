@@ -91,6 +91,24 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
+      - name: Packaging and lockfile checks must run, not skip
+        # Both files read pyproject.toml via `tomllib` (3.11+) or the `tomli`
+        # backport, which `[dev]` declares for <3.11. If that declaration is ever
+        # dropped, the checks would skip instead of failing and the drift guard
+        # would be inert on the 3.10 leg — which is half of this matrix.
+        shell: bash
+        run: |
+          set -eu
+          # `-o addopts=` so pyproject's `-q` cannot stack into `-qq` and swallow
+          # the summary line this check parses.
+          out=$(python -m pytest -o addopts= -q -rs tests/test_packaging.py tests/test_lockfile.py 2>&1) || {
+            printf '%s\n' "$out"; exit 1; }
+          printf '%s\n' "$out"
+          if printf '%s\n' "$out" | grep -Eq '[0-9]+ skipped'; then
+            echo "::error::test_packaging / test_lockfile skipped on python ${{ matrix.python }}; they must run."
+            exit 1
+          fi
+
   websocket-floor:
     name: websocket floor (websockets == declared)
     runs-on: ubuntu-latest
