@@ -20,12 +20,12 @@ try:  # 3.11+
 except ModuleNotFoundError:  # 3.10: the project's floor
     try:
         import tomli as tomllib  # type: ignore[no-redef]
-    except ModuleNotFoundError:
-        tomllib = None
-
-pytestmark = pytest.mark.skipif(
-    tomllib is None, reason="needs tomllib (3.11+) or the tomli backport"
-)
+    except ModuleNotFoundError as exc:
+        raise ImportError(
+            "these tests read `pyproject.toml` and need `tomllib` (3.11+) or `tomli`. "
+            "`tomli` is declared in the `[dev]` extra, so install `-e '.[dev]'`; the "
+            "check must fail loudly rather than skip, or it is inert on 3.10."
+        ) from exc
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 PYPROJECT = REPO_ROOT / "pyproject.toml"

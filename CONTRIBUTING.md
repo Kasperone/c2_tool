@@ -40,7 +40,8 @@ published a release, which teaches people to ignore it.
 
 `requirements.txt` still works for the minimal path, but `pyproject.toml` is the
 source of truth — it declares `requires-python = ">=3.10"` and the optional extras
-(`[keylogger]`, `[webcam]`, `[build]`, `[multiop]`, `[websocket]`).
+(`[console]`, `[multiop]`, `[websocket]`, `[clipboard]`, `[keylogger]`, `[webcam]`,
+`[build]`, `[dev]`, plus `[all]`, which carries every runtime extra).
 
 A floor is a claim about what the code actually uses, so raising one is not a
 bookkeeping edit: CI's `websocket-floor` job installs exactly the `websockets` version
@@ -51,7 +52,7 @@ that job is where it shows.
 ## Before you open a PR
 
 ```bash
-python -m pytest -q                      # must pass; currently 574 tests, ~21s (33 skip without the optional extras)
+python -m pytest -q                      # must pass; currently 579 tests, ~21s (33 skip without the optional extras)
 python -m ruff check .                   # must pass; pyflakes + E9, real defects only
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python run_server.py --port 8080         # then, in another shell:

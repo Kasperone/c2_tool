@@ -36,5 +36,7 @@ requests==2.34.2
     # via c2-tool (pyproject.toml)
 ruff==0.17.7
     # via c2-tool (pyproject.toml)
+tomli==2.5.0
+    # via c2-tool (pyproject.toml)
 urllib3==2.8.0
     # via requests

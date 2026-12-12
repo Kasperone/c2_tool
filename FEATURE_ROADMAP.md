@@ -60,7 +60,7 @@ All dispatched from `c2/client/client.py` and reachable from the operator consol
 | `rportfwd` | `client rportfwd` | reverse port forward |
 | `enum_local` | `client enum` | |
 | `browser_cookies` | `client cookies` | does implement DPAPI for cookies |
-| `clipboard_monitor` | `client clipboard` | |
+| `clipboard_monitor` | `client clipboard` | needs `pyperclip`, which is the `[clipboard]` extra, not a core dependency |
 | `host_discovery` | `client host_discovery` | |
 | `privesc_detect` | `client privesc` | |
 | `webcam_capture` | `client webcam` | needs `opencv-python`, which is the `[webcam]` extra, not a core dependency |
@@ -279,9 +279,9 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 574 tests, ~21 s, hermetic (no network, no root); 33 skip without the optional extras |
+| `tests/` | 579 tests, ~21 s, hermetic (no network, no root); 33 skip without the optional extras |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, a `websocket-floor` job that pins `websockets` to the exact floor `pyproject.toml` declares (and proves the newest release below it is refused), plus a loopback smoke test that asserts a session registers and a command round-trips. No type checker yet: `mypy --ignore-missing-imports` still finds ~60 issues |
-| Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]`; console scripts `c2-server`, `c2-client`, `c2-payload` |
+| Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[clipboard]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]` and `[all]` (every runtime extra); console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |
 | Contributor guide | `CONTRIBUTING.md` — setup, test commands, conventions, commit-identity rule |
 | Roadmap | this file, rewritten with verified wired/library-only/absent status |
