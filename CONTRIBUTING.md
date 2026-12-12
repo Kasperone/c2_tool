@@ -51,7 +51,7 @@ that job is where it shows.
 ## Before you open a PR
 
 ```bash
-python -m pytest -q                      # must pass; currently 574 tests, ~21s
+python -m pytest -q                      # must pass; currently 574 tests, ~21s (33 skip without the optional extras)
 python -m ruff check .                   # must pass; pyflakes + E9, real defects only
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python run_server.py --port 8080         # then, in another shell:

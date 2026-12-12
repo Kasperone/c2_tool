@@ -15,9 +15,16 @@ educational use only.
 - `cryptography` (Fernet / AES-128-CBC + HMAC) for all communications encryption
 - `pyzipper` (AES-Zip + LZMA) for client-side file encryption
 - `PyYAML` for config
-- Optional, not in `requirements.txt`: `inputimeout` (console timeout), `aiohttp`
-  (`multi_op`), `websockets` (WebSocket transport), `pyinstaller` (payload build),
-  `pynput`/`evdev` (keylogger), `opencv` (webcam)
+- Optional dependencies are imported lazily, so the implant still answers a command on a
+  host missing one. Two groups, and the distinction matters:
+  - `inputimeout` (console timeout), `aiohttp` (`multi_op`) and `websockets` (WebSocket
+    transport) **are** in `requirements.txt`, and declared as the `[console]`,
+    `[multiop]` and `[websocket]` extras in `pyproject.toml`. `requirements.lock.txt`
+    pins core + `[dev]` only, so a lockfile install does not get them.
+  - `pyinstaller` (payload build), `pynput`/`evdev` (keylogger) and `opencv` (webcam) are
+    extras only — not in `requirements.txt`. `pyperclip` (`clipboard_monitor`) is in
+    neither `requirements.txt` nor the extras, though `AGENTS.md` names it as optional.
+  Missing any of these must report an install hint, never a traceback.
 
 ## Architecture — where things live
 
@@ -66,8 +73,10 @@ educational use only.
   `AGENTS.md` → Commit Identity for the detail
 
 ## Testing
-- No test suite exists yet; verify by running the thing. Locally:
-  `python3 run_server.py --port 8080` then
+- `tests/` holds the suite (574 tests, ~21 s, hermetic — no network, no root). Run
+  `python3 -m pytest -q`; the tests that need an optional extra skip rather than fail, so
+  a bare install reports 33 skips. A loopback run still matters for what unit tests cannot
+  see. Locally: `python3 run_server.py --port 8080` then
   `python3 run_client.py --host 127.0.0.1 --port 8080 --sleep 1`
 - Default port is 8080 — non-privileged, so no root needed. Both sides can run on one
   machine
