@@ -71,6 +71,7 @@ inputimeout     — Timed input for keep-alive
 PyYAML          — YAML configuration parsing
 websockets      — WebSocket transport (optional)
 aiohttp         — Multi-operator async server (optional)
+pyperclip       — Clipboard reads for `client clipboard` (optional)
 ```
 
 ---

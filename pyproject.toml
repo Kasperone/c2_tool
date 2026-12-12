@@ -36,6 +36,7 @@ dependencies = [
 console = ["inputimeout>=1.0.4"]
 multiop = ["aiohttp>=3.9"]
 websocket = ["websockets>=15.0"]
+clipboard = ["pyperclip>=1.8"]
 keylogger = ["pynput>=1.7", "evdev>=1.6"]
 webcam = ["opencv-python>=4.8"]
 build = ["pyinstaller>=6.0"]
@@ -44,6 +45,7 @@ all = [
     "inputimeout>=1.0.4",
     "aiohttp>=3.9",
     "websockets>=15.0",
+    "pyperclip>=1.8",
     "pynput>=1.7",
     "evdev>=1.6",
     "opencv-python>=4.8",

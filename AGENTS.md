@@ -364,8 +364,11 @@ Thread-safe via `threading.local()` connection per thread.
   `record_output()`. `tests/test_websocket_transport.py` pins the parity.
 - Multi-operator async server requires `aiohttp` (added to requirements.txt).
 - Modules reach optional dependencies lazily and report the install hint instead of
-  raising: `clipboard_monitor` needs `pyperclip`, `multi_op` needs `aiohttp`. Keep that
-  shape — the implant must answer a command even on a host missing the extra.
+  raising: `clipboard_monitor` needs `pyperclip` (the `[clipboard]` extra), `multi_op`
+  needs `aiohttp` (the `[multiop]` extra). Keep that shape — the implant must answer a
+  command even on a host missing the extra. Both are declared in `pyproject.toml` and in
+  `requirements.txt`; `tests/test_packaging.py` parses every shipped import and fails if
+  one is in no dependency list, or if an extra is missing from `all`.
 - Keylogger on Linux may need root or `input` group access to `/dev/input/event*`.
 - Keylogger on macOS requires Accessibility permissions for pynput.
 - Chrome credential decryption on Windows: `browser_cookies` implements DPAPI

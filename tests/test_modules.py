@@ -410,6 +410,8 @@ class TestModuleGuards:
         out = _load("clipboard_monitor").run([])
         assert isinstance(out, str)
         assert "pyperclip" in out
+        # The hint must name the extra that actually installs it, not just the package.
+        assert "c2-tool[clipboard]" in out
 
     def test_multi_op_without_aiohttp_explains_the_fix(self, monkeypatch):
         multi_op = _load("multi_op")

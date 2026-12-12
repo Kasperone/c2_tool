@@ -17,14 +17,15 @@ educational use only.
 - `PyYAML` for config
 - Optional dependencies are imported lazily, so the implant still answers a command on a
   host missing one. Two groups, and the distinction matters:
-  - `inputimeout` (console timeout), `aiohttp` (`multi_op`) and `websockets` (WebSocket
-    transport) **are** in `requirements.txt`, and declared as the `[console]`,
-    `[multiop]` and `[websocket]` extras in `pyproject.toml`. `requirements.lock.txt`
-    pins core + `[dev]` only, so a lockfile install does not get them.
+  - `inputimeout` (console timeout), `aiohttp` (`multi_op`), `websockets` (WebSocket
+    transport) and `pyperclip` (`clipboard_monitor`) **are** in `requirements.txt`, and
+    declared as the `[console]`, `[multiop]`, `[websocket]` and `[clipboard]` extras in
+    `pyproject.toml`. `requirements.lock.txt` pins core + `[dev]` only, so a lockfile
+    install does not get them.
   - `pyinstaller` (payload build), `pynput`/`evdev` (keylogger) and `opencv` (webcam) are
-    extras only — not in `requirements.txt`. `pyperclip` (`clipboard_monitor`) is in
-    neither `requirements.txt` nor the extras, though `AGENTS.md` names it as optional.
-  Missing any of these must report an install hint, never a traceback.
+    extras only — not in `requirements.txt`.
+  Missing any of these must report an install hint, never a traceback. `[all]` carries
+  every runtime extra, so it is the one install that provides all of the above.
 
 ## Architecture — where things live
 
@@ -73,7 +74,7 @@ educational use only.
   `AGENTS.md` → Commit Identity for the detail
 
 ## Testing
-- `tests/` holds the suite (574 tests, ~21 s, hermetic — no network, no root). Run
+- `tests/` holds the suite (579 tests, ~21 s, hermetic — no network, no root). Run
   `python3 -m pytest -q`; the tests that need an optional extra skip rather than fail, so
   a bare install reports 33 skips. A loopback run still matters for what unit tests cannot
   see. Locally: `python3 run_server.py --port 8080` then

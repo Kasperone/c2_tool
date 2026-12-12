@@ -56,8 +56,8 @@ def _read_clipboard() -> str:
         import pyperclip
     except ImportError:
         return (
-            "Clipboard needs pyperclip, which is not installed on this host: "
-            "pip install pyperclip"
+            "Clipboard needs pyperclip, which is an optional extra: "
+            "pip install 'c2-tool[clipboard]'"
         )
 
     try:
