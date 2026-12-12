@@ -186,7 +186,9 @@ pip install -r requirements.txt    # or requirements.lock.txt for exact pins
 
 `requests`, `PyYAML`, `cryptography`, and `pyzipper` are all you need to run the server
 and client. `aiohttp`, `websockets`, and `inputimeout` are for the optional modules and
-the console timeout.
+the console timeout. The WebSocket transport needs `websockets` **15.0 or newer** — its
+`sync` client only accepts the keepalive keywords from that release — so install the
+extra rather than a bare `pip install websockets` on an old index.
 
 `requirements.txt` lists the names with no versions, which is the friendliest way to get
 started. Use `requirements.lock.txt` instead if you want the exact versions this repo's
@@ -353,7 +355,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 
 ```bash
 pip install -r requirements.lock.txt           # exact pins; or -e ".[dev]" for loose
-python -m pytest -q                            # 566 tests, ~21s
+python -m pytest -q                            # 574 tests, ~21s
 python -m ruff check .                         # pyflakes + E9: real defects only
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python3 run_server.py --port 8080              # then point a client at it
@@ -362,7 +364,10 @@ python3 run_server.py --port 8080              # then point a client at it
 CI runs `ruff` (pyflakes and `E9` only — undefined names, unused imports and locals,
 broken `%`-format strings), the tests on Python 3.10 and 3.12, a run installed from
 `requirements.lock.txt`, then a loopback smoke test that asserts a session registers and
-a command round-trips. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
+a command round-trips. A `websocket-floor` job installs exactly the `websockets` version
+`pyproject.toml` declares and proves the newest release below it is refused, so the
+declared floor cannot drift away from what the transport needs. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
 
 `ruff` is a defect gate, not a style verdict: no import sorting, no pyupgrade, no
 line-length rules, and `ruff format` is not run. A type checker is **not** wired up yet —

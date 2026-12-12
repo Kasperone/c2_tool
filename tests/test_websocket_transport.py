@@ -29,6 +29,16 @@ from c2.transport.selection import (
 from config import Config, ConfigError
 
 needs_websockets = pytest.mark.skipif(
+    not ws_module.WEBSOCKETS_SUPPORTED,
+    reason=(
+        f"needs a supported [websocket] extra; installed: "
+        f"{ws_module.WEBSOCKETS_VERSION}, floor: {ws_module.WEBSOCKETS_MIN_VERSION}"
+    ),
+)
+
+# For tests that only need the package importable: they patch the supported flag
+# themselves, and must run on an old library so the guard they exercise is real.
+needs_package = pytest.mark.skipif(
     not ws_module.WEBSOCKETS_AVAILABLE, reason="needs the [websocket] extra"
 )
 
@@ -128,6 +138,149 @@ class TestMissingDependency:
 
 
 # --------------------------------------------------------------------------
+# The version floor
+# --------------------------------------------------------------------------
+
+class TestVersionFloor:
+    """`websockets` must be new enough for the keywords this module sends.
+
+    The bug this class exists for: `pyproject.toml` declared `>=12.0`, but 11-14
+    ship `websockets.sync` without `ping_interval`/`ping_timeout` — 11-12 reject
+    them in `connect()` itself, 13-14 forward them through `**kwargs` and reject
+    them one call deeper, in `create_connection()`. Either way the only evidence
+    was "cannot reach the server, retrying" against a perfectly healthy server,
+    so a resolver honouring the declared floor installed a version where the
+    transport could never connect.
+    """
+
+    def test_the_module_floor_is_15(self):
+        assert ws_module.WEBSOCKETS_MIN_VERSION == "15.0"
+
+    def test_pyproject_declares_at_least_the_module_floor(self):
+        """The defect itself: `pyproject.toml` said 12.0 while the code needed 15.0.
+
+        Static and network-free on purpose, so it runs in the ordinary test job
+        and fails the moment the declared floor is lowered under the module's own
+        requirement. `tomllib` is not used because this must also run on the 3.10
+        floor without the backport.
+        """
+        import pathlib
+        import re
+
+        pyproject = (
+            pathlib.Path(__file__).resolve().parent.parent / "pyproject.toml"
+        ).read_text()
+        declared = [
+            tuple(int(part) for part in match.split("."))
+            for match in re.findall(r'"websockets>=([0-9][0-9.]*)"', pyproject)
+        ]
+        assert declared, "pyproject.toml no longer declares a websockets floor at all"
+        floor = tuple(int(part) for part in ws_module.WEBSOCKETS_MIN_VERSION.split("."))
+        below = [d for d in declared if d < floor]
+        assert not below, (
+            f"pyproject.toml allows websockets {below}, but the transport needs "
+            f">={ws_module.WEBSOCKETS_MIN_VERSION}"
+        )
+        assert len(declared) == 2, (
+            "websockets is declared in both the [websocket] extra and `all`; "
+            f"found {len(declared)} declarations"
+        )
+
+    def test_the_installed_library_is_new_enough(self):
+        """Fails on 11-14 rather than skipping, and skips only when absent.
+
+        The whole failure mode was silence: an old library let the suite skip the
+        integration tests and go green. A present-but-old library is a broken
+        environment, so it must be red and name itself.
+        """
+        if not ws_module.WEBSOCKETS_AVAILABLE:
+            pytest.skip("needs the [websocket] extra")
+        assert ws_module.WEBSOCKETS_SUPPORTED, (
+            f"websockets {ws_module.WEBSOCKETS_VERSION} is installed but cannot serve "
+            f"this transport; the floor is {ws_module.WEBSOCKETS_MIN_VERSION}. "
+            f"pip install --upgrade 'websockets>={ws_module.WEBSOCKETS_MIN_VERSION}'"
+        )
+
+    @needs_websockets
+    def test_every_keyword_the_client_sends_is_accepted_by_the_client(self):
+        """Derive the keywords from `_open()` so this cannot drift from it.
+
+        Only an *explicit* parameter counts: 13-14 accept `ping_interval` through
+        `**kwargs` and then reject it inside `create_connection()`, so a call that
+        gets through this check is the only kind that works.
+        """
+        import inspect
+
+        sent: dict = {}
+
+        class _Stop(Exception):
+            pass
+
+        def _capture(url, **kwargs):
+            sent.update(kwargs)
+            raise _Stop
+
+        original = ws_module._ws_connect
+        ws_module._ws_connect = _capture
+        try:
+            client = ws_module.WebSocketClient("ws://x/ws", "test-key", "user@host@1")
+            with pytest.raises(_Stop):
+                client._open()
+        finally:
+            ws_module._ws_connect = original
+
+        assert {"ping_interval", "ping_timeout"} <= set(sent), (
+            "the keepalive keywords are what 15.0 added; if they stop being sent "
+            "the floor can drop again"
+        )
+        params = set(inspect.signature(original).parameters)
+        missing = sorted(set(sent) - params)
+        assert not missing, (
+            f"_open() sends {missing}, which websockets "
+            f"{ws_module.WEBSOCKETS_VERSION} does not take as named parameters"
+        )
+
+
+class TestOldVersionIsLoud:
+    """A too-old library must be named as such, not reported as a dead server."""
+
+    @needs_package
+    def test_old_version_raises_naming_the_version_and_the_upgrade(self, monkeypatch):
+        monkeypatch.setattr(ws_module, "WEBSOCKETS_SUPPORTED", False)
+        monkeypatch.setattr(ws_module, "WEBSOCKETS_VERSION", "14.0")
+        with pytest.raises(ConfigError) as exc:
+            ws_module.require_websockets()
+        message = str(exc.value)
+        assert "14.0" in message, "the message must name what is installed"
+        assert "15.0" in message, "the message must name what is required"
+        assert "pip install --upgrade" in message, "the message must give the fix"
+
+    @needs_package
+    def test_the_client_refuses_to_construct_on_an_old_library(self, monkeypatch):
+        """Construction is where both entry points pass through, so it fails there."""
+        monkeypatch.setattr(ws_module, "WEBSOCKETS_SUPPORTED", False)
+        monkeypatch.setattr(ws_module, "WEBSOCKETS_VERSION", "12.0")
+        with pytest.raises(ConfigError, match=r"websockets` >= 15\.0"):
+            ws_module.WebSocketClient("ws://x/ws", "k", "user@host@1")
+
+    @needs_package
+    def test_the_server_refuses_to_start_on_an_old_library(self, monkeypatch, sessions, log):
+        monkeypatch.setattr(ws_module, "WEBSOCKETS_SUPPORTED", False)
+        monkeypatch.setattr(ws_module, "WEBSOCKETS_VERSION", "13.0")
+        with pytest.raises(ConfigError, match=r"websockets` >= 15\.0"):
+            ws_module.WebSocketServer("k", sessions, activity_log=log)
+
+    @pytest.mark.skipif(
+        not ws_module.WEBSOCKETS_AVAILABLE or ws_module.WEBSOCKETS_SUPPORTED,
+        reason="needs a websockets that is installed and below the floor",
+    )
+    def test_an_actually_old_library_is_refused(self):
+        """Runs only in the CI job that installs below the floor."""
+        with pytest.raises(ConfigError, match="pip install --upgrade"):
+            ws_module.require_websockets()
+
+
+# --------------------------------------------------------------------------
 # The synchronous bridge
 # --------------------------------------------------------------------------
 
@@ -144,8 +297,8 @@ def sessions(log):
 @pytest.fixture
 def server(sessions, log):
     """A live WebSocket listener on an ephemeral port."""
-    if not ws_module.WEBSOCKETS_AVAILABLE:
-        pytest.skip("needs the [websocket] extra")
+    if not ws_module.WEBSOCKETS_SUPPORTED:
+        pytest.skip(f"needs websockets >= {ws_module.WEBSOCKETS_MIN_VERSION}")
     srv = ws_module.WebSocketServer(
         "test-key", sessions, activity_log=log, command_poll_interval=0.02
     )

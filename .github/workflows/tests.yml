@@ -91,6 +91,80 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
+  websocket-floor:
+    name: websocket floor (websockets == declared)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The declared floor is not a guess: transport/websocket.py sends keywords
+      # that only exist from websockets 15.0. 11-12 reject them outright and
+      # 13-14 forward them through `**kwargs` into create_connection(), so the
+      # TypeError surfaces at connect time and the implant reports it as
+      # "cannot reach the server". Installing exactly the declared floor is what
+      # would have caught the `>=12.0` bug in CI instead of on a learner's
+      # machine, so the floor is read out of pyproject.toml rather than repeated
+      # here — raising the floor cannot leave this job behind.
+      - name: Read the declared websockets floor
+        id: floor
+        run: |
+          FLOOR=$(python -c "import re, pathlib; print(re.search(r'\"websockets>=([0-9][0-9.]*)\"', pathlib.Path('pyproject.toml').read_text()).group(1))")
+          echo "value=$FLOOR" >> "$GITHUB_OUTPUT"
+          echo "declared websockets floor: $FLOOR"
+
+      - name: Install at the declared floor
+        run: |
+          python -m pip install --upgrade pip
+          # Pin the floor first; the [websocket] extra is `>=floor`, so it keeps it.
+          python -m pip install "websockets==${{ steps.floor.outputs.value }}"
+          python -m pip install -e ".[dev,websocket]"
+
+      - name: Assert the resolved version is the floor, not newer
+        run: |
+          python - "${{ steps.floor.outputs.value }}" <<'PY'
+          import sys
+          import websockets
+          expected = sys.argv[1]
+          assert websockets.__version__ == expected, (
+              f"installed websockets {websockets.__version__}, expected {expected}"
+          )
+          print(f"installed websockets {websockets.__version__}")
+          PY
+
+      - name: WebSocket transport tests at the floor
+        run: python -m pytest tests/test_websocket_transport.py -q
+
+      # The floor test above proves the declared version *works*. This step
+      # proves the newest release *below* it is *refused loudly* rather than
+      # retried as an unreachable server, which is the failure this bug shipped
+      # with. `websockets<floor` lets pip pick the highest older release, so
+      # raising the floor keeps this step meaningful without arithmetic here.
+      # Only the one test that needs a genuinely old library runs, so no other
+      # test's expectation is disturbed by the downgrade.
+      - name: The newest release below the floor is refused, not retried
+        run: |
+          # `--upgrade` is what makes this a downgrade; `--no-deps` skips the
+          # conflict with the installed c2-tool[websocket], which wants
+          # >=floor. The assert below proves the downgrade actually happened.
+          python -m pip install --no-deps --upgrade "websockets<${{ steps.floor.outputs.value }}"
+          python - "${{ steps.floor.outputs.value }}" <<'PY'
+          import sys
+          import websockets
+
+          floor = tuple(int(part) for part in sys.argv[1].split("."))
+          installed = tuple(int(part) for part in websockets.__version__.split(".")[:2])
+          assert installed < floor, (
+              f"expected a version below {sys.argv[1]}, got {websockets.__version__}"
+          )
+          print(f"testing websockets {websockets.__version__}, below the {sys.argv[1]} floor")
+          PY
+          python -m pytest tests/test_websocket_transport.py -q -k actually_old
+
   smoke:
     name: loopback smoke test
     runs-on: ubuntu-latest

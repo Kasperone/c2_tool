@@ -773,7 +773,10 @@ transport — so `websocket` adds a port rather than replacing one. `transport.w
 must differ from `network.port`; the server refuses to start otherwise.
 
 The implant needs the optional extra: `pip install "c2-tool[websocket]"` (or
-`pip install websockets`). An HTTP-only implant never imports it.
+`pip install "websockets>=15.0"` — the transport needs 15.0 or newer, because the
+keepalive keywords it sends do not exist before then). An HTTP-only implant never
+imports it. An old `websockets` is refused at startup with a message naming the
+installed version rather than retried as an unreachable server.
 
 ---
 

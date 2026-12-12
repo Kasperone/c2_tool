@@ -348,7 +348,15 @@ Thread-safe via `threading.local()` connection per thread.
   and leaf keys below 2048 bits are refused outright by OpenSSL 3 (`EE_KEY_TOO_SMALL`).
   `mtls.setup_certs()` gets both right. mTLS cannot be combined with `http.proxy` — the
   client raises rather than silently dropping the client certificate and the pin.
-- WebSocket transport requires `websockets` package (added to requirements.txt).
+- WebSocket transport requires `websockets` **>= 15.0** (the floor in `pyproject.toml`).
+  `websockets.sync` exists from 11.0, but `sync.client.connect()` only accepts
+  `ping_interval`/`ping_timeout` from 15.0: 11–12 reject them outright, 13–14 swallow them
+  in `**kwargs` and raise inside `create_connection()`. Either way the client reported it
+  as "cannot reach the server" and retried forever.
+  `require_websockets()` checks the signature at connect time and raises a `ConfigError`
+  naming the installed version. CI's `websocket-floor` job installs exactly the declared
+  floor and then one release below it. Do not lower the floor without checking
+  `tests/test_websocket_transport.py::TestVersionFloor`.
 - The two transports must not fork their semantics. `client kill` over WebSocket calls
   `SessionManager.kill_session()` — the same call the HTTP handler makes — because
   popping `sessions` alone leaks the pending queue and leaves `active_session_id`
