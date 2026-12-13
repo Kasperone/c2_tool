@@ -81,9 +81,9 @@ def _declared(pyproject_data: dict) -> list[str]:
 class TestLockfileExists:
     def test_lockfile_is_present(self):
         assert LOCKFILE.is_file(), (
-            "requirements.lock.txt is missing; regenerate it with "
-            "`python -m piptools compile --extra dev --strip-extras "
-            "--output-file requirements.lock.txt pyproject.toml`"
+            "requirements.lock.txt is missing; regenerate it on the floor "
+            "interpreter with `python3.10 -m piptools compile --extra dev "
+            "--strip-extras --output-file requirements.lock.txt pyproject.toml`"
         )
 
     def test_lockfile_is_not_empty(self, locked):
