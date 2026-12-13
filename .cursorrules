@@ -21,7 +21,12 @@ educational use only.
     transport) and `pyperclip` (`clipboard_monitor`) **are** in `requirements.txt`, and
     declared as the `[console]`, `[multiop]`, `[websocket]` and `[clipboard]` extras in
     `pyproject.toml`. `requirements.lock.txt` pins core + `[dev]` only, so a lockfile
-    install does not get them.
+    install does not get them. The lock is compiled **on the floor interpreter (3.10)**,
+    not on 3.12: `pip-compile` resolves for the Python running it, and compiling on 3.12
+    once pinned `pycparser==3.12` (Requires-Python `>=3.11`), making the lock
+    uninstallable on a 3.10 that `requires-python` claims to support. Regenerate with
+    `python3.10 -m piptools compile …`; CI installs the lock on 3.10 and 3.12 and runs
+    `pip check` on both.
   - `pyinstaller` (payload build), `pynput`/`evdev` (keylogger) and `opencv` (webcam) are
     extras only — not in `requirements.txt`.
   Missing any of these must report an install hint, never a traceback. `[all]` carries
@@ -74,7 +79,7 @@ educational use only.
   `AGENTS.md` → Commit Identity for the detail
 
 ## Testing
-- `tests/` holds the suite (579 tests, ~21 s, hermetic — no network, no root). Run
+- `tests/` holds the suite (580 tests, ~21 s, hermetic — no network, no root). Run
   `python3 -m pytest -q`; the tests that need an optional extra skip rather than fail, so
   a bare install reports 33 skips. A loopback run still matters for what unit tests cannot
   see. Locally: `python3 run_server.py --port 8080` then

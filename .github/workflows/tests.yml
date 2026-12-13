@@ -10,25 +10,51 @@ permissions:
 
 jobs:
   locked:
-    name: tests on the lockfile
+    name: tests on the lockfile (py${{ matrix.python }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The floor as well as the current version, because a lock is only
+        # reproducible if it installs everywhere the project claims to run.
+        # This leg is not redundant: the lock was compiled on 3.12 and pinned
+        # `pycparser==3.12` (Requires-Python >=3.11), so `requires-python
+        # >=3.10` was a claim no lockfile install could honour. A resolver
+        # error here means a pin was compiled on a newer interpreter than the
+        # floor — recompile with 3.10 (see CONTRIBUTING.md).
+        python: ["3.10", "3.12"]
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
 
       - name: Install from requirements.lock.txt
         # The lock is the reproducible path: pinned, with the transitive tree
         # resolved once. If this job fails, the lock is stale or uninstallable —
-        # regenerate it with `python -m piptools compile --extra dev
-        # --strip-extras --output-file requirements.lock.txt pyproject.toml`.
+        # regenerate it on the floor interpreter with
+        # `python3.10 -m piptools compile --extra dev --strip-extras
+        # --output-file requirements.lock.txt pyproject.toml`.
+        #
+        # `--no-deps` is deliberate: it makes the lock the sole source of every
+        # installed pin. Without it pip would quietly fetch a marker-gated
+        # requirement the lock forgot (pytest's `exceptiongroup` on 3.10) or
+        # resolve around a pin that cannot install here, which is the class of
+        # defect this job exists to catch. A lock that only works when pip is
+        # allowed to add to it is not a lock.
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.lock.txt
+          python -m pip install --no-deps -r requirements.lock.txt
           python -m pip install --no-deps -e .
+
+      - name: The pins satisfy this interpreter
+        # With `--no-deps` above, the lock has to cover the marker-gated tree by
+        # itself: on 3.10 that means `exceptiongroup` and the `typing-extensions`
+        # that `cryptography` wants below 3.11. `pip check` reads the installed
+        # metadata, so a missing one fails here instead of during a test import.
+        run: python -m pip check
 
       - name: Byte-compile every module
         run: python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py

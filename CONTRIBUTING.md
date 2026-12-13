@@ -28,11 +28,30 @@ Add or bump a dependency in `pyproject.toml`, then regenerate the lock:
 
 ```bash
 pip install pip-tools
-python -m piptools compile --extra dev --strip-extras \
+# Compile on the FLOOR interpreter (3.10), not on your own 3.12:
+python3.10 -m piptools compile --extra dev --strip-extras \
     --output-file requirements.lock.txt pyproject.toml
 ```
 
-CI has a `tests on the lockfile` job that installs from `requirements.lock.txt`, and
+**The compile interpreter is part of the pin.** `pip-compile` resolves for the Python
+that runs it, so compiling on 3.12 picks releases that only support 3.11+ — that is
+exactly how `pycparser==3.12` (Requires-Python `>=3.11`) got into a repo declaring
+`requires-python = ">=3.10"`, which made the lock uninstallable on the floor. With no
+3.10 on hand, `uv` fetches one and compiles under it in a single command
+(`--no-project` keeps `uv` from writing its own `uv.lock` next to the file):
+
+```bash
+uv run --no-project --python 3.10 --with pip-tools pip-compile \
+    --extra dev --strip-extras --output-file requirements.lock.txt pyproject.toml
+```
+
+Compiling on 3.10 also pins the backports 3.10 needs and 3.12 does not
+(`exceptiongroup`, and `typing-extensions` via `cryptography`), so the one lock serves
+both ends of the range.
+
+CI has a `tests on the lockfile` job that installs from `requirements.lock.txt` on
+**both 3.10 and 3.12**, runs `pip check`, and then the suite, so a pin that cannot be
+installed on the floor fails CI rather than a learner's machine.
 `tests/test_lockfile.py` fails if `pyproject.toml` declares something the lock does not
 pin, or if a lock pin falls below a declared floor. That check is static on purpose: a
 "recompile and diff" job would go red whenever an unrelated transitive package
@@ -52,7 +71,7 @@ that job is where it shows.
 ## Before you open a PR
 
 ```bash
-python -m pytest -q                      # must pass; currently 579 tests, ~21s (33 skip without the optional extras)
+python -m pytest -q                      # must pass; currently 580 tests, ~21s (33 skip without the optional extras)
 python -m ruff check .                   # must pass; pyflakes + E9, real defects only
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python run_server.py --port 8080         # then, in another shell:
