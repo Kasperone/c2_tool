@@ -369,6 +369,15 @@ Thread-safe via `threading.local()` connection per thread.
   command even on a host missing the extra. Both are declared in `pyproject.toml` and in
   `requirements.txt`; `tests/test_packaging.py` parses every shipped import and fails if
   one is in no dependency list, or if an extra is missing from `all`.
+- `requirements.lock.txt` must be compiled **on the floor interpreter (3.10)**, not on
+  3.12. `pip-compile` resolves for the Python that runs it, so a 3.12 compile pinned
+  `pycparser==3.12` (Requires-Python `>=3.11`) into a repo whose `requires-python` is
+  `>=3.10`; the lock then failed with "Could not find a version that satisfies the
+  requirement pycparser==3.12" on 3.10, and a `pip-compile -U` on 3.12 silently restores
+  it. Compiling on 3.10 keeps `pycparser==3.11` plus the 3.10-only backports
+  (`exceptiongroup`, `typing-extensions`), and the single lock then installs on both.
+  CI's `tests on the lockfile` job runs on 3.10 and 3.12 with `pip check`; do not reduce
+  it to one interpreter, that is the check that would have caught this.
 - Keylogger on Linux may need root or `input` group access to `/dev/input/event*`.
 - Keylogger on macOS requires Accessibility permissions for pynput.
 - Chrome credential decryption on Windows: `browser_cookies` implements DPAPI
