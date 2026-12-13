@@ -13,6 +13,10 @@
 # so a colour change here is applied rather than ignored), and issues are labelled by
 # exact title, so a re-run labels nothing twice.
 #
+# Labelling is scoped to OPEN issues by default. The 14 closed issues are `Done`, so
+# backfilling them is cosmetic history rather than a working label set; pass
+# --backfill-closed if you want it.
+#
 # The repo ships only the nine GitHub defaults and no issue has ever used one, so
 # there is no existing convention to preserve. `bug`, `enhancement` and
 # `documentation` are reused as the type dimension rather than duplicated.
@@ -21,13 +25,19 @@ set -euo pipefail
 REPO="${REPO:-Kasperone/c2_tool}"
 PROJECT="${PROJECT:-2}"
 DRY_RUN=0
+BACKFILL_CLOSED=0
 
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
+    --backfill-closed) BACKFILL_CLOSED=1 ;;
     -h|--help)
-      sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
-      echo "Options: --dry-run  show what would change, write nothing"
+      # Print the leading comment block, not a hardcoded line range: the header
+      # changed once already and a fixed range cut a sentence in half.
+      awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"
+      echo
+      echo "Options: --dry-run          show what would change, write nothing"
+      echo "         --backfill-closed  also label closed issues (cosmetic history)"
       exit 0
       ;;
     *) echo "unknown argument: $arg" >&2; exit 2 ;;
@@ -135,7 +145,11 @@ MAP
 
 issues_file=$(mktemp)
 trap 'rm -f "$issues_file"' EXIT
-gh issue list --repo "$REPO" --state all --limit 200 --json number,title,labels \
+# Open only by default. The 14 closed issues are `Done`, so labelling them is
+# cosmetic history; `--backfill-closed` opts into it.
+STATE="open"
+[ "$BACKFILL_CLOSED" -eq 1 ] && STATE="all"
+gh issue list --repo "$REPO" --state "$STATE" --limit 200 --json number,title,labels \
   > "$issues_file" 2>/dev/null || echo '[]' > "$issues_file"
 
 labelled=0
@@ -155,7 +169,11 @@ while IFS='|' read -r title labels; do
 done <<< "$MAPPING"
 
 echo
-echo "Issues labelled: $labelled (others did not exist yet — re-run after creating them)."
+if [ "$BACKFILL_CLOSED" -eq 1 ]; then
+  echo "Issues labelled: $labelled (open and closed)."
+else
+  echo "Issues labelled: $labelled open; closed issues skipped (--backfill-closed to include)."
+fi
 
 cat <<NEXT
 
