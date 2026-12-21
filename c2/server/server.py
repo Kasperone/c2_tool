@@ -222,6 +222,31 @@ def _auto_switch_quiet_seconds(cfg: Config, server_cfg: dict) -> float:
     return max(sleep, 0.0) * (1.0 + jitter / 100.0) * 2.0
 
 
+def _run_console_report(activity_log: ActivityLog | None, argument: str) -> str:
+    """Run `activity_report` against the database this server is writing.
+
+    The module is invoked rather than reimplemented: one report implementation,
+    two entry points, the same rule `kill_session()` and `record_output()` follow
+    across transports. `--db` carries the path the server already resolved, so
+    the console reports on the file it is actually writing whatever the module's
+    own fallbacks would have picked.
+
+    Returns the text to print. Never raises: a broken database, or a module that
+    will not import, must not take the console down with it.
+    """
+    if activity_log is None:
+        return (
+            "  Activity logging is disabled (logging.enabled is false in the config),\n"
+            "  so there is no database to report on."
+        )
+    try:
+        from c2.modules import activity_report
+
+        return activity_report.run(argument.split() + ["--db", activity_log.db_path])
+    except Exception as exc:  # noqa: BLE001 - the console must survive a bad database
+        return f"  Report failed: {exc}"
+
+
 def _operator_loop(
     cfg: Config,
     session_mgr: SessionManager,
@@ -284,8 +309,14 @@ def _operator_loop(
             print("  use <id>        make an implant the active session")
             print("  kill <id>       drop a session and its queue (does not signal the implant)")
             print(f"  prune [secs]    drop sessions quiet longer than N seconds (default {DEFAULT_PRUNE_SECONDS:.0f})")
+            print("  report [mode]   report on this server's activity log")
+            print("                  modes: all (default), sessions, commands, timeline, export")
             print("  exit            stop the server")
             print("  <anything else> queue a command for the active implant")
+            continue
+
+        if command == "report" or command.startswith("report "):
+            print(_run_console_report(activity_log, command[len("report"):].strip()))
             continue
 
         if command == "sessions":

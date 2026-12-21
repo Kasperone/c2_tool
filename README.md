@@ -20,10 +20,10 @@
 > | Beacon jitter | ✅ ±jitter% sleep between polls |
 > | Activity logging | ✅ SQLite rows for sessions and commands; output attaches to the command that produced it |
 > | Command queue | ✅ FIFO per session, multiple commands queue in order (console shows queue depth) |
-> | Operator console | ✅ `sessions` / `use <id>` / `kill <id>` / `prune` / `help` / `exit`, headless and TTY |
+> | Operator console | ✅ `sessions` / `use <id>` / `kill <id>` / `prune` / `report` / `help` / `exit`, headless and TTY |
 > | Operator auth | 🔶 **Console-only, opt-in** — `operator_auth.enabled: true` requires a token before the console starts; the implant channel is unchanged (the Fernet key is still its only credential) |
 > | Clean shutdown | ✅ `client kill`, Ctrl-C, `SIGTERM` and `SIGHUP` all close the PTY and stop the SOCKS listener |
-> | Tests | ✅ 580 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
+> | Tests | ✅ 589 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
 > | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
 > | mTLS | ✅ **Wired** (opt-in) — `mtls.enabled: true` makes the server require a client certificate and the client dial `https://` with the configured CA; `pinned_server_fingerprint` pins the server cert |
 > | WebSocket transport | ✅ **Wired** (opt-in) — `transport.type: websocket` makes both sides use the persistent channel; the implant holds one connection open and the server pushes commands down it. HTTP stays bound for file transfer |
@@ -328,8 +328,8 @@ which exposes `persist_cron()` / `persist_systemd()` / `persist_registry_run()` 
 Being honest about the edges: several modules are Linux-first, `keylogger` needs root or
 `input` group access to `/dev/input/event*`, and `credharvest chrome` reports Chrome
 passwords as `[encrypted] N bytes` rather than decrypting them (that module skips DPAPI;
-`browser_cookies` does implement it for cookies). `client report` runs on the implant,
-so it cannot see the server's database — read reports on the server side.
+`browser_cookies` does implement it for cookies). `activity_report` reads the server's
+SQLite log, so it runs at the **operator console** as `report [mode]`, not on the implant.
 
 ### Writing a module
 
@@ -357,7 +357,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 
 ```bash
 pip install -r requirements.lock.txt           # exact pins; or -e ".[dev]" for loose
-python -m pytest -q                            # 580 tests, ~21s (33 skip without the optional extras)
+python -m pytest -q                            # 589 tests, ~21s (33 skip without the optional extras)
 python -m ruff check .                         # pyflakes + E9: real defects only
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python3 run_server.py --port 8080              # then point a client at it
@@ -391,8 +391,6 @@ is built versus planned.
 
 ### Known gaps
 
-- `client report` runs `activity_report` on the implant, which has no server database;
-  read reports on the server instead (see `USER_GUIDE.md` → Activity Reports).
 - The operator console is line-at-a-time, so implant output can interleave with typing.
 - Each client start is a new session, so a restart needs `sessions` → `use <new id>`
   (or `prune` to clear the dead ones, or `server.auto_switch_on_new_session: true` to

@@ -153,7 +153,6 @@ class TestDispatchTable:
             ("client ad_enum users", "ad_enum", ["users"]),
             ("client alias list", "scripting_api", ["alias", "list"]),
             ("client exec run", "scripting_api", ["exec", "run"]),
-            ("client report commands", "activity_report", ["commands"]),
         ],
     )
     def test_each_branch_splits_cleanly(self, command, module, expected):
@@ -259,3 +258,44 @@ class TestModulesReceiveWhatTheDispatcherSends:
 
     def test_bad_port_spec_is_reported_not_raised(self):
         assert "Invalid port spec" in self._dispatch("portscan", ["127.0.0.1", "nope"])
+
+
+class TestClientReportPointsAtTheConsole:
+    """`client report` cannot see the server's database, so it must say where to go."""
+
+    def test_client_report_does_not_run_the_module_on_the_implant(self):
+        source = CLIENT_PATH.read_text()
+        tree = ast.parse(source)
+        run_client = next(
+            n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_client"
+        )
+        for node in ast.walk(run_client):
+            if not isinstance(node, ast.If):
+                continue
+            test = node.test
+            if not (
+                isinstance(test, ast.Call)
+                and getattr(test.func, "attr", None) == "startswith"
+                and isinstance(test.args[0], ast.Constant)
+                and test.args[0].value == "client report"
+            ):
+                continue
+            called = [
+                getattr(call.func, "id", None) or getattr(call.func, "attr", None)
+                for call in ast.walk(node)
+                if isinstance(call, ast.Call)
+            ]
+            assert "activity_report" not in called, (
+                "`client report` still dispatches activity_report on the implant, "
+                "which has no server database; it must point at the console verb"
+            )
+            assert "_handle_module_cmd" not in called
+            return
+        raise AssertionError("no `client report` branch found in run_client()")
+
+    def test_client_report_output_names_the_console_verb(self):
+        """The operator sees the console command, not a path on the implant."""
+        source = CLIENT_PATH.read_text()
+        branch = source[source.find('command.startswith("client report")'):]
+        branch = branch[: branch.find("elif")]
+        assert "report [all|sessions|commands|timeline|export]" in branch

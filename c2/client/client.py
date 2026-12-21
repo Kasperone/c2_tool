@@ -449,7 +449,15 @@ def run_client(
             )
 
         elif command.startswith("client report"):
-            _handle_module_cmd("activity_report", command[len("client report"):], post_output)
+            # The database is the server's, so this end cannot answer. Say that
+            # instead of running the module and printing a path it looked for on
+            # the implant, which reads like a broken database rather than the
+            # wrong host.
+            post_output(
+                "activity_report reads the server's SQLite log, which this implant "
+                "does not have.\nRun `report [all|sessions|commands|timeline|export]` "
+                "at the operator console instead.\n"
+            )
 
         elif command.startswith("client kill"):
             # Acknowledge before tearing the socket down: _shutdown_resources

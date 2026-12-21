@@ -153,6 +153,110 @@ class TestHelp:
         _, out = run_console(monkeypatch, capsys, SessionManager(), ["help"], minimal_config)
         assert "kill <id>" in out
         assert "prune [secs]" in out
+        assert "report [mode]" in out
+
+
+class TestConsoleReport:
+    """`report` at the console must reach the module with the server's own database."""
+
+    def _log(self, path):
+        from c2.logging.activity_log import ActivityLog
+
+        log = ActivityLog(str(path))
+        log.log_session(1, "user@host@123", hostname="host", account="user")
+        row_id = log.log_command(1, "echo hi")
+        log.attach_output(1, "hi\n", row_id)
+        return log
+
+    def test_report_reaches_the_module_with_the_resolved_db(
+        self, monkeypatch, capsys, minimal_config, tmp_path
+    ):
+        db = tmp_path / "c2_activity.db"
+        log = self._log(db)
+        feed(monkeypatch, ["report commands"])
+        _operator_loop(minimal_config, SessionManager(), log)
+        out = capsys.readouterr().out
+        assert "echo hi" in out
+        assert "Total commands executed: 1" in out
+
+    def test_bare_report_defaults_to_all_mode(
+        self, monkeypatch, capsys, minimal_config, tmp_path
+    ):
+        log = self._log(tmp_path / "c2_activity.db")
+        feed(monkeypatch, ["report"])
+        _operator_loop(minimal_config, SessionManager(), log)
+        out = capsys.readouterr().out
+        assert "=== Session Summary ===" in out
+        assert "=== Command Statistics ===" in out
+
+    def test_the_env_var_cannot_redirect_the_console(
+        self, monkeypatch, capsys, minimal_config, tmp_path
+    ):
+        """`$C2_ACTIVITY_DB` outranks `--db` in the module, so the console's own
+        database would lose to a stray env var. `--db` is passed explicitly; this
+        pins that the console still reads the server's file."""
+        real = tmp_path / "real.db"
+        log = self._log(real)
+        other = tmp_path / "other.db"
+        self._log(other).log_command(1, "from-the-env-db")
+        monkeypatch.setenv("C2_ACTIVITY_DB", str(other))
+
+        feed(monkeypatch, ["report commands"])
+        _operator_loop(minimal_config, SessionManager(), log)
+        out = capsys.readouterr().out
+        # The env database has the extra command; the server's has exactly one.
+        assert "Total commands executed: 1" in out
+        assert "from-the-env-db" not in out
+
+    def test_an_unknown_mode_prints_usage_and_keeps_the_console(
+        self, monkeypatch, capsys, minimal_config, tmp_path
+    ):
+        """A bad subcommand must not crash the loop: the next line still runs."""
+        log = self._log(tmp_path / "c2_activity.db")
+        mgr = SessionManager()
+        mgr.register_client("a@h@1")
+        feed(monkeypatch, ["report nonsense", "sessions"])
+        _operator_loop(minimal_config, mgr, log)
+        out = capsys.readouterr().out
+        assert "Unknown mode: nonsense" in out
+        assert "1: a@h@1" in out
+
+    def test_report_with_logging_disabled_says_so(
+        self, monkeypatch, capsys, minimal_config
+    ):
+        feed(monkeypatch, ["report"])
+        _operator_loop(minimal_config, SessionManager(), None)
+        out = capsys.readouterr().out
+        assert "logging.enabled is false" in out
+
+    def test_a_broken_database_does_not_take_the_console_down(
+        self, monkeypatch, capsys, minimal_config, tmp_path
+    ):
+        bad = tmp_path / "not-a-db.db"
+        bad.write_text("this is not sqlite")
+
+        class FakeLog:
+            db_path = str(bad)
+
+        mgr = SessionManager()
+        mgr.register_client("a@h@1")
+        feed(monkeypatch, ["report commands", "sessions"])
+        _operator_loop(minimal_config, mgr, FakeLog())  # type: ignore[arg-type]
+        out = capsys.readouterr().out
+        assert "1: a@h@1" in out
+
+    def test_export_writes_next_to_the_database_not_into_the_package(
+        self, monkeypatch, capsys, minimal_config, tmp_path
+    ):
+        """From the server, the old default wrote into the source checkout."""
+        db = tmp_path / "c2_activity.db"
+        log = self._log(db)
+        feed(monkeypatch, ["report export"])
+        _operator_loop(minimal_config, SessionManager(), log)
+        out = capsys.readouterr().out
+        expected = tmp_path / ".reports"
+        assert str(expected) in out
+        assert list(expected.glob("activity_report_*.json"))
 
 
 class TestAuthenticatedPrompt:

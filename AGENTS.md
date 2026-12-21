@@ -113,7 +113,7 @@ Every client-side command is prefixed with `client`:
 | `client ad_enum [all|domain|users|groups|computers|gpo|trusts|acl]` | AD enumeration |
 | `client alias [create|list|remove]` | Alias management |
 | `client exec <name> [args...]` | Execute alias/script |
-| `client report [all|sessions|commands|timeline|export]` | Activity reports |
+| `client report` | Answers that reports live on the server; use the console `report` verb |
 | `client keylog start\|stop\|dump\|status` | Keylogger |
 | `client credharvest all\|ssh\|chrome\|history\|wifi` | Credential harvesting |
 | `client rportfwd create <id> <lport> <rhost> <rport>` | Reverse port forward |
@@ -135,6 +135,11 @@ Server-side commands (operator console):
 - `kill <id>` — drop a session and its queue (does not signal the implant); a
   non-session numeric argument is queued to the implant as `kill <pid>`
 - `prune [secs]` — drop sessions quiet longer than N seconds (default 300)
+- `report [all|sessions|commands|timeline|export]` — report on this server's activity
+  log. Calls `activity_report.run()` with the database path the server already
+  resolved, so there is one implementation with two entry points. `client report`
+  cannot do this: the database is on the server, so the implant answers by naming
+  this verb instead
 - `help` / `?` — show the console commands
 - `exit` / `quit` — stop the server (Ctrl-C also works; closing stdin serves headless)
 - Anything else is queued for the active session's next beacon
