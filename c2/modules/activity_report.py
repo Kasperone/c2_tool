@@ -7,8 +7,10 @@ Usage:
 The database is looked up in this order: --db on this command, the
 C2_ACTIVITY_DB environment variable, then `logging.database` from the config
 resolved against the config file's own directory (not the process CWD), then
-`c2_activity.db` in the CWD. Before this, `client report` was useless whenever
-it ran from anywhere but the directory the server was started in.
+`c2_activity.db` in the CWD. The explicit flag wins over the environment so the
+server console, which passes --db, cannot be redirected by a stray variable.
+Before this, `client report` was useless whenever it ran from anywhere but the
+directory the server was started in.
 """
 
 import os
@@ -85,17 +87,23 @@ def _parse_args(args: list[str]) -> tuple[str | None, str | None, str | None]:
 def _get_db_path(db_override: str | None = None) -> str:
     """Resolve the activity database, in precedence order.
 
-    1. $C2_ACTIVITY_DB
-    2. `--db` on the command
+    1. `--db` on the command
+    2. $C2_ACTIVITY_DB
     3. `logging.database` from the config, relative to the config file's dir
     4. `c2_activity.db` in the CWD
+
+    The explicit flag wins over the environment. It used to be the other way
+    round, which meant the server console — which passes `--db` with the path it
+    resolved — could be silently redirected to an unrelated database by a
+    `C2_ACTIVITY_DB` left in the operator's shell. The common case is unchanged:
+    with no `--db`, the environment still decides.
     """
+    if db_override:
+        return db_override
+
     from_env = os.environ.get(ENV_DB)
     if from_env:
         return from_env
-
-    if db_override:
-        return db_override
 
     try:
         from config import load_config
@@ -285,6 +293,19 @@ def _report_timeline(db_override: str | None = None) -> str:
         conn.close()
 
 
+def _export_dir(db_path: str) -> str:
+    """Where an export lands.
+
+    Next to the database, not inside the package tree. The old default was
+    `c2/client/.reports`, which only made sense when the implant ran the module:
+    from the server that writes into the source checkout, so an export would
+    appear in a git working tree. The database's own directory is the one place
+    both entry points agree on and neither has to create a package path for.
+    """
+    directory = os.path.dirname(os.path.abspath(db_path))
+    return os.path.join(directory, ".reports")
+
+
 def _report_export(db_override: str | None = None) -> str:
     """Export report data to a JSON file."""
     db_path = _get_db_path(db_override)
@@ -296,9 +317,7 @@ def _report_export(db_override: str | None = None) -> str:
     try:
         import json
 
-        export_dir = os.path.join(
-            os.path.dirname(__file__), "..", "client", ".reports"
-        )
+        export_dir = _export_dir(db_path)
         os.makedirs(export_dir, exist_ok=True)
 
         timestamp = int(time.time())

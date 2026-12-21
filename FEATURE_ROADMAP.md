@@ -66,7 +66,7 @@ All dispatched from `c2/client/client.py` and reachable from the operator consol
 | `webcam_capture` | `client webcam` | needs `opencv-python`, which is the `[webcam]` extra, not a core dependency |
 | `ad_enum` | `client ad_enum` | |
 | `scripting_api` | `client alias` / `client exec` | |
-| `activity_report` | `client report` | limited: see the logging gap below |
+| `activity_report` | `report` at the operator console | reads the server's database |
 
 All 17 expose `run(args) -> str` and are reached through `ModuleLoader.execute()`.
 
@@ -126,6 +126,11 @@ each `client …` prefix hands to its module.
    `/tmp/v45/elsewhere` reported the command. Still under-reported at the time because
    `cd` responses go to `/title`; that was fixed separately (see item 7). `client
    report` also runs the module on the implant, which has no server database.
+   **Fixed for real in #77:** the operator console now has `report [mode]`, which
+   calls the same module with the server's resolved database path, and `client
+   report` answers that the database is on the other end instead of printing a path
+   it looked for on the implant. `export` writes beside the database rather than into
+   `c2/client/.reports`, which from the server meant the source tree.
 5. ~~**The dispatcher mangled module arguments.**~~ **Fixed.** Five `client …` branches
    sliced the command at a hardcoded offset that did not match their prefix, so
    `client clipboard status` reached the module as `['rd', 'status']` and quietly
@@ -281,7 +286,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 580 tests, ~21 s, hermetic (no network, no root); 33 skip without the optional extras |
+| `tests/` | 589 tests, ~21 s, hermetic (no network, no root); 33 skip without the optional extras |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, a `websocket-floor` job that pins `websockets` to the exact floor `pyproject.toml` declares (and proves the newest release below it is refused), plus a loopback smoke test that asserts a session registers and a command round-trips. No type checker yet: `mypy --ignore-missing-imports` still finds ~60 issues |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[clipboard]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]` and `[all]` (every runtime extra); console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |

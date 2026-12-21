@@ -52,9 +52,15 @@ class TestDatabaseResolution:
         monkeypatch.setenv(activity_report.ENV_DB, str(target))
         assert activity_report._get_db_path() == str(target)
 
-    def test_env_override_wins_over_db_flag(self, tmp_path, monkeypatch):
+    def test_db_flag_wins_over_the_environment(self, tmp_path, monkeypatch):
+        """The explicit flag is what the server console passes; it must not lose
+        to a `C2_ACTIVITY_DB` left in the operator's shell."""
         monkeypatch.setenv(activity_report.ENV_DB, str(tmp_path / "env.db"))
-        assert activity_report._get_db_path(str(tmp_path / "flag.db")) == str(tmp_path / "env.db")
+        assert activity_report._get_db_path(str(tmp_path / "flag.db")) == str(tmp_path / "flag.db")
+
+    def test_env_override_still_wins_with_no_flag(self, tmp_path, monkeypatch):
+        monkeypatch.setenv(activity_report.ENV_DB, str(tmp_path / "env.db"))
+        assert activity_report._get_db_path() == str(tmp_path / "env.db")
 
     def test_db_flag_is_honoured(self, tmp_path):
         assert activity_report._get_db_path("/explicit/path.db") == "/explicit/path.db"

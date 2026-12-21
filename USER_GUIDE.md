@@ -673,8 +673,34 @@ a raw shell command.
 
 #### Activity Reports
 
-`activity_report` reads the SQLite log the **server** wrote, so run it where the
-database is — not on the implant:
+`activity_report` reads the SQLite log the **server** wrote, so it runs where the
+database is: at the **operator console**, as `report`.
+
+```
+report                  # everything: sessions, commands, timeline
+report sessions         # session summary
+report commands         # command statistics
+report timeline         # recent events and commands
+report export           # write JSON next to the database, in .reports/
+```
+
+The console passes its own resolved database path to the module, so it reports on
+the file the running server is actually writing, no matter which directory either
+process was started from. `export` lands in a `.reports/` directory beside that
+database, not inside the source tree.
+
+`client report` does **not** do this: the database is on the server, so the implant
+has nothing to read. It now answers with that fact and names the console verb,
+rather than printing a path it looked for on the implant.
+
+If you need a report while the server is not running, call the module directly. It
+finds the database in this order:
+
+1. `--db PATH` on the command
+2. `$C2_ACTIVITY_DB`
+3. `logging.database` in the config, resolved **next to the config file** — so a
+   relative `"c2_activity.db"` is found no matter which directory you run from
+4. `c2_activity.db` in the current directory
 
 ```bash
 python3 -c "from c2.modules import activity_report; print(activity_report.run(['commands']))"
@@ -682,20 +708,8 @@ python3 -c "from c2.modules import activity_report; print(activity_report.run(['
 python3 -c "from c2.modules import activity_report; print(activity_report.run(['export', '--db', '/path/to/c2_activity.db']))"
 ```
 
-It finds the database in this order:
-
-1. `$C2_ACTIVITY_DB`
-2. `--db PATH` on the command
-3. `logging.database` in the config, resolved **next to the config file** — so a
-   relative `"c2_activity.db"` is found no matter which directory you run from
-4. `c2_activity.db` in the current directory
-
 When it finds nothing it prints the exact path it tried, rather than a bare
 "not found".
-
-**`client report` runs the module on the implant**, which has no copy of the
-server's database. Use it to confirm the module is reachable, but read reports on
-the server with the command above.
 
 ---
 
@@ -709,7 +723,7 @@ Set these to change behavior without editing config files:
 |---------------|----------------------------------------|
 | `C2_CONFIG`   | Path to config file                    |
 | `C2_PROFILE`  | Name of malleable profile to use       |
-| `C2_ACTIVITY_DB` | Path to the activity SQLite database for `activity_report` |
+| `C2_ACTIVITY_DB` | Path to the activity SQLite database for `activity_report` when no `--db` is given |
 
 ```bash
 C2_PROFILE=jquery_cdn python run_server.py
