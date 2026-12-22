@@ -47,7 +47,9 @@ uv run --no-project --python 3.10 --with pip-tools pip-compile \
 
 Compiling on 3.10 also pins the backports 3.10 needs and 3.12 does not
 (`exceptiongroup`, and `typing-extensions` via `cryptography`), so the one lock serves
-both ends of the range.
+both ends of the range. It is also what keeps `coverage` installable: 7.17 and later
+declare `Requires-Python >=3.11`, so a 3.12 compile would pin a version that cannot
+install on the floor — the same trap as `pycparser==3.12`, one release later.
 
 CI has a `tests on the lockfile` job that installs from `requirements.lock.txt` on
 **both 3.10 and 3.12**, runs `pip check`, and then the suite, so a pin that cannot be
@@ -72,12 +74,46 @@ that job is where it shows.
 
 ```bash
 python -m pytest -q                      # must pass; currently 622 tests, ~21s (33 skip without the optional extras)
+python -m pytest --cov                   # the same suite plus coverage; the floor in pyproject.toml is enforced
 python -m ruff check .                   # must pass; pyflakes + E9, real defects only
 python scripts/mypy_baseline.py --check  # must pass; type checks against the checked-in baseline
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python run_server.py --port 8080         # then, in another shell:
 python run_client.py --host 127.0.0.1 --port 8080 --sleep 1
 ```
+
+### Coverage
+
+`python -m pytest --cov` measures `c2/` and `config/` — the shipped package and its
+config loader — and prints a per-file table with the line ranges no test reached.
+`[tool.coverage.run]` in `pyproject.toml` states that scope once, so the bare `--cov`
+above is the whole command; CI runs the same thing on the 3.12 leg and appends the
+table to the job summary, so the number is visible on a PR without opening the log.
+
+The tree measures **48.0%**, and `[tool.coverage.report].fail_under = 47.7` fails the
+build below it.
+
+**The floor is under the measurement by more than a rounding step, on purpose.** This
+tree is not measured identically on every host: six statements depend on the machine
+rather than the tests — whether `connect_ex` raises or returns a refusal (`portscan`),
+and whether `/var/run/docker.sock` exists (`privesc_detect`) — and readings have come
+back 0.13 points apart. A floor within a rounding step of the measurement would make
+the gate answer "which machine ran this" instead of "did coverage drop". At 47.7 the
+gate trips below 47.65%: 15 statements have to newly go dark to fail it, 2.5× the
+6-statement host band and far less than a module losing its tests.
+
+It is a ratchet: **raise it when the number rises.** It sat at 46.8 until #99 added
+`c2/version.py` and moved the total up; a floor left behind stops ratcheting. If a
+change legitimately lowers the total, lower it in the same PR and say why.
+
+**Do not "fix" a low per-file number by deleting its tests.** Several modules are
+gated on a platform or a privilege a Linux CI runner does not have:
+`screenshot` (GDI on Windows, `screencapture` on macOS), `keylogger` (Windows GAI,
+`/dev/input` on Linux, Accessibility permission on macOS), `webcam_capture` (a camera
+device) and `browser_cookies` (DPAPI on Windows). A low number there is a fact about
+the runner, not about the tests, and those lines stay in the measurement on purpose —
+they are how you tell code that is dead *on CI* from code that is dead *everywhere*.
+The floor is on the total, not per file, so none of them gates the build on its own.
 
 `ruff` is part of the `[dev]` extra. It runs with the pyflakes rules only, so a
 clean run means no undefined names, unused imports or unused locals — not a style

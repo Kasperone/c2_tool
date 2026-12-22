@@ -40,7 +40,13 @@ clipboard = ["pyperclip>=1.8"]
 keylogger = ["pynput>=1.7", "evdev>=1.6"]
 webcam = ["opencv-python>=4.8"]
 build = ["pyinstaller>=6.0"]
-dev = ["pytest>=8.0", "ruff>=0.6", "tomli>=2.0; python_version < '3.11'", "mypy==2.5.0"]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=7.0",
+    "ruff>=0.6",
+    "tomli>=2.0; python_version < '3.11'",
+    "mypy==2.5.0",
+]
 all = [
     "inputimeout>=1.0.4",
     "aiohttp>=3.9",
@@ -73,6 +79,39 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "-q"
 # The suite is fast and hermetic; no markers needed yet.
+
+[tool.coverage.run]
+# What the number is about: the shipped package and its config loader. Not `tests/`
+# (a suite that measures itself is always green), not `payloads/` (a PyInstaller
+# wrapper this job has no PyInstaller for) and not the three entry-point scripts (CLI
+# plumbing the loopback smoke job exercises end to end). `--cov` with no value reads
+# this list, so the scope is stated once, here, rather than repeated in CI.
+source = ["c2", "config"]
+
+[tool.coverage.report]
+# A bare `--cov` then prints the missing line ranges, so a local run and the CI log
+# show the same detail instead of depending on someone remembering a flag.
+show_missing = true
+# One decimal: this is a percentage in the forties, so more digits are noise.
+precision = 1
+# The ratchet (#80). This tree is not measured identically on every host: six
+# statements in `portscan` and `privesc_detect` depend on the machine, not the tests —
+# whether `connect_ex` raises or returns, and whether `/var/run/docker.sock` exists —
+# and readings have come back 0.13 points apart. The floor is set a little under the
+# lower of them so the gate answers "did coverage drop", not "which machine ran this".
+# It rounds to one decimal, so this fails below 47.65%: 15 statements have to newly go
+# dark to trip it, 2.5x the 6-statement host band and far less than a module losing its
+# tests. Raise it when the number rises — it sat at 46.8 before #99 added
+# `c2/version.py`, and a floor left behind stops ratcheting. If a change legitimately
+# lowers the total, lower this in the same PR and say why.
+#
+# This is a floor on the TOTAL, not a per-file demand. `screenshot`, `keylogger`,
+# `webcam_capture` and `browser_cookies` are gated on Windows, macOS or root and can
+# never be fully exercised on a Linux runner, so their per-file numbers are a fact
+# about the runner. Their lines stay in the measurement on purpose — that is what
+# shows which code is dead on CI versus dead everywhere — but do not raise one by
+# deleting its tests; see CONTRIBUTING.md.
+fail_under = 47.7
 
 [tool.ruff]
 line-length = 100

@@ -350,6 +350,21 @@ Thread-safe via `threading.local()` connection per thread.
   `Config` unions are the two clusters worth carving out first; do not add to the
   baseline without reading the diff it produces.
 - YAML for config (never Python constants)
+- **Coverage is measured and gated.** `python -m pytest --cov` covers `c2/` and
+  `config/` — scope in `[tool.coverage.run]`, so the bare flag is the whole command —
+  and `[tool.coverage.report].fail_under` in `pyproject.toml` fails the run below
+  47.7% against a measured 48.0%. Treat it as a ratchet: the floor only moves up, and
+  a change that legitimately lowers the total lowers the number in the same PR and
+  says why. **The floor sits below the measurement by more than a rounding step
+  because the measurement is host-dependent:** six statements in `portscan` (whether
+  `connect_ex` raises) and `privesc_detect` (whether `/var/run/docker.sock` exists)
+  depend on the machine, and readings have come back 0.13 points apart. A tighter floor
+  would fail on the host rather than on the code. The gate is on the total, never per
+  file, because `screenshot`, `keylogger`, `webcam_capture` and `browser_cookies` are
+  gated on Windows, macOS or root and a low number there describes the runner. Their
+  lines stay measured on purpose: that is how code dead *on CI* is distinguished from
+  code dead *everywhere*. `pytest-cov` is a `[dev]` dependency, and the 3.10 CI leg
+  runs without `--cov` so the suite is also proven to pass with no coverage installed.
 - No external frameworks for server (stdlib http.server + threading)
 - aiohttp is used only by `multi_op`, a standalone lab server that shares nothing with
   `c2/server/server.py` — do not describe it as multi-operator on the team server

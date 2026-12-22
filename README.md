@@ -373,6 +373,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 ```bash
 pip install -r requirements.lock.txt           # exact pins; or -e ".[dev]" for loose
 python -m pytest -q                            # 622 tests, ~21s (33 skip without the optional extras)
+python -m pytest --cov                         # the same suite, plus per-file coverage
 python -m ruff check .                         # pyflakes + E9: real defects only
 python scripts/mypy_baseline.py --check        # type check against the checked-in baseline
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
@@ -394,6 +395,16 @@ ratcheting one: `mypy` runs in CI against `mypy_baseline.txt`, so a new finding 
 the build while the known ones do not block. `python scripts/mypy_baseline.py --check`
 prints the current count and names anything the baseline does not already list; the
 annotations are therefore a checked convention, and the baseline only shrinks.
+
+Coverage is measured the same way — a ratchet rather than a target. The 3.12 CI leg runs
+`pytest --cov`, which covers `c2/` and `config/` and prints the line ranges no test
+reached, and `[tool.coverage.report].fail_under` in `pyproject.toml` fails the build
+below 47.7% (the tree measures 48.0%). The floor sits a little under the measurement on
+purpose: six statements in `portscan` and `privesc_detect` depend on the host rather
+than the tests, so two Linux machines measured this tree 0.13 points apart. A tighter
+floor would fail on the host, not on the code. A few modules are gated on Windows, macOS
+or root, so their low per-file numbers describe the runner rather than the tests — see
+[CONTRIBUTING.md](CONTRIBUTING.md) → Coverage before "fixing" one.
 
 Conventions worth respecting, because the codebase depends on them:
 
