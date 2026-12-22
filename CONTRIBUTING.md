@@ -3,9 +3,7 @@
 This is a teaching repo. The goal is code a learner can follow, so clarity beats
 cleverness.
 
-**Authorized use only.** See the safety section in [README.md](README.md). Do not add
-features whose only purpose is evasion of a specific product, and do not add
-pre-built payloads.
+**Authorized use only.** See the safety section in [README.md](README.md).
 
 ## Setup
 
@@ -117,7 +115,7 @@ The floor is on the total, not per file, so none of them gates the build on its 
 
 `ruff` is part of the `[dev]` extra. It runs with the pyflakes rules only, so a
 clean run means no undefined names, unused imports or unused locals — not a style
-verdict. Do not run `ruff format` across the tree; a reformat buries the real diff.
+verdict. `ruff format` is not run across the tree; a reformat buries the real diff.
 
 `mypy` is part of `[dev]` too, pinned exactly because its messages are the interface
 the baseline is written against. It does **not** run clean, and the gate does not ask
@@ -153,9 +151,8 @@ command dispatches, and output comes back before you push.
 - Type annotations on public functions. `mypy` is wired up and gated against
   `mypy_baseline.txt` (see "Before you open a PR"), so a new annotation error fails
   CI while the known findings stay listed.
-- **Stdlib only for the server.** No Flask/FastAPI — `http.server` is deliberate.
-- **No async in the beacon loop or server core.** The implant is synchronous by
-  design; `multi_op` and the WebSocket transport are the only async code.
+- The server uses stdlib `http.server`; `multi_op` and the WebSocket transport are the
+  only async code.
 - All crypto goes through `create_cipher()` in `c2/crypto/encryption.py`.
 - Wrap network and I/O in `try/except` and report the error to the operator. The
   client must never die on a network error.

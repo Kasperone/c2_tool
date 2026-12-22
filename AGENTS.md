@@ -219,11 +219,11 @@ matter which directory each process was started from.
 - `run_server.py --create-operator <username>` prints the token once and stores only
   its SHA-256 digest; `--list-operators` shows names and last logins, never tokens.
   `operator_auth.database` resolves against the config file like `logging.database`.
-- **The implant channel is deliberately not authenticated.** A valid `encryption.key`
+- **The implant channel is not authenticated.** A valid `encryption.key`
   is still the only credential an implant presents; `handler.py` and the client do not
   import the module, and `tests/test_operator_auth.py` pins that with an AST check.
-  Authenticating implants is a protocol change on both sides — do not land it as an
-  afterthought to this.
+  Authenticating implants is a protocol change on both sides, so it belongs in its own
+  coordinated change rather than an add-on to this one.
 - Default `false` on purpose: the two-terminal loopback walkthrough in `README.md` must
   keep working with no token.
 
@@ -280,12 +280,12 @@ sides cannot disagree.
 - Selection lives in `c2/transport/selection.py`, kept dependency-free so the server can
   validate config and fail before binding, and can defer importing the optional
   `websockets` package until the answer is actually "websocket".
-- Both paths must share the semantics, not just the envelope: `client kill` goes through
+- Both paths share the semantics, not just the envelope: `client kill` goes through
   `SessionManager.kill_session()` and results go through `record_output()` on either
-  transport. Do not add a transport-specific reimplementation of either.
-- **There is no third transport.** Domain fronting was removed rather than left
-  half-wired — see `FEATURE_ROADMAP.md` → Fixed #12. Do not re-add a `domain_fronting:`
-  block without an implementation and a test that does not need a CDN you control.
+  transport.
+- Domain fronting was removed rather than left half-wired — see `FEATURE_ROADMAP.md` →
+  Fixed #12. A `domain_fronting:` block only means something with an implementation and
+  a test that does not need a CDN you control.
 
 ## Plugin System
 
@@ -297,12 +297,10 @@ def run(args: list[str]) -> str:
 ```
 
 One loading path: **`ModuleLoader.load_module(name)`** imports from
-`c2/modules/<name>.py`, and `ModuleLoader.execute(name, args)` wraps it. There is
-deliberately **no** path that runs source received over the wire — `execute_from_source()`
-and `load_from_server()` were deleted in #81 (see `FEATURE_ROADMAP.md` → Fixed #16)
-because no endpoint ever served module source, so they were arbitrary-code-execution
-surface with 0 callers. Do not re-add them without a design note that changes the
-trust model of the implant channel first.
+`c2/modules/<name>.py`, and `ModuleLoader.execute(name, args)` wraps it. `execute_from_source()`
+and `load_from_server()` were deleted in #81 (see `FEATURE_ROADMAP.md` → Fixed #16):
+no endpoint ever served module source, so they were arbitrary-code-execution surface
+with 0 callers. Modules are loaded from `c2/modules/` by name.
 
 Built-in modules (18, plus the loader): portscan, credharvest, screenshot, keylogger,
 rportfwd, p2p_pivot, dns_tunnel, multi_op, persistence, enum_local, browser_cookies,
@@ -335,7 +333,7 @@ Thread-safe via `threading.local()` connection per thread.
 - Python 3.10+ (uses `int | None` union syntax, `match` statements where applicable)
 - Type annotations on public functions. **Enforced in CI:** `ruff check .` with the
   pyflakes rules (`F`) plus `E9` — undefined names, unused imports and locals, broken
-  `%`-format strings, shadowed imports. Cosmetic rules are deliberately off, and
+  `%`-format strings, shadowed imports. Cosmetic rules are off, and
   `ruff format` is not run.
 - **Type checking is a ratchet, not a clean run.** `mypy` runs in CI against a
   checked-in baseline: `python scripts/mypy_baseline.py --check` fails on a finding
@@ -347,8 +345,8 @@ Thread-safe via `threading.local()` connection per thread.
   adds about forty findings), `python_version = "3.10"` and `platform = "linux"`.
   `mypy` is pinned exactly in `[dev]` because its messages are the interface the
   baseline is written against. The handler's class-attribute assignments and the
-  `Config` unions are the two clusters worth carving out first; do not add to the
-  baseline without reading the diff it produces.
+  `Config` unions are the two clusters worth carving out first; read the diff before
+  adding a line to the baseline.
 - YAML for config (never Python constants)
 - **Coverage is measured and gated.** `python -m pytest --cov` covers `c2/` and
   `config/` — scope in `[tool.coverage.run]`, so the bare flag is the whole command —
@@ -365,13 +363,12 @@ Thread-safe via `threading.local()` connection per thread.
   lines stay measured on purpose: that is how code dead *on CI* is distinguished from
   code dead *everywhere*. `pytest-cov` is a `[dev]` dependency, and the 3.10 CI leg
   runs without `--cov` so the suite is also proven to pass with no coverage installed.
-- No external frameworks for server (stdlib http.server + threading)
+- The server is stdlib `http.server` + threading
 - aiohttp is used only by `multi_op`, a standalone lab server that shares nothing with
-  `c2/server/server.py` — do not describe it as multi-operator on the team server
+  `c2/server/server.py`
 - Each module is self-contained with a `run()` entry point
-- `legacy/` is archived reference only: do not add features there, do not read
-  config from `legacy/settings.py`, and do not wire the package to it. It stays in
-  `compileall` so it does not rot silently.
+- `legacy/` is archived reference only: it stays in `compileall` so it does not rot
+  silently, and new code reads config from `config/default.yaml`.
 
 ## Pitfalls
 
@@ -380,9 +377,9 @@ Thread-safe via `threading.local()` connection per thread.
 - Client identifies as `user@hostname@epoch` — epoch means each restart creates a new session.
 - File uploads use `path.basename()` sanitization — prevents path traversal from implant.
 - Uploads are capped by `server.max_upload_bytes` (default 64 MiB) and refused with
-  `413` **before** the body is read — do not remove that check, an unbounded
-  `Content-Length` is an OOM. Bodies are decrypted before writing to a `.part` file and
-  `os.replace()`d into place, so a failed upload never leaves a truncated file.
+  `413` **before** the body is read — an unbounded `Content-Length` is an OOM. Bodies are
+  decrypted before writing to a `.part` file and `os.replace()`d into place, so a failed
+  upload never leaves a truncated file.
 - `INPUT_TIMEOUT` + `KEEP_ALIVE_CMD` mitigate Azure/hosting idle-connection kills (~4min).
 - **Operator output has exactly one path: `c2.server.console`.** `ThreadingMixIn` gives
   every HTTP request its own thread, `serve_forever` has one, each WebSocket connection
@@ -391,21 +388,21 @@ Thread-safe via `threading.local()` connection per thread.
   of the prompt (#86). `console.say()` is one lock and one write per logical message;
   `console.begin_prompt()` / `end_prompt()` bracket the blocking read, so a message
   arriving while the operator is at the prompt is emitted on a clean line with the
-  prompt redrawn under it. Do not add a `print()` to server-side code, and do not
-  build a multi-line reply out of several `say()` calls: pass one string with newlines,
-  or the lines can be split by another thread. The client's prints are its own console
-  (the implant has no operator prompt) and are out of scope. Pinned by
+  prompt redrawn under it. Server-side code emits through `say()`; a multi-line reply
+  goes in one string with newlines, so another thread cannot split the lines. The
+  client's prints are its own console (the implant has no operator prompt) and are out
+  of scope. Pinned by
   `tests/test_console_output.py` and `tests/test_console.py::TestConsoleOutputIsSerialised`.
   `console.py` imports only `sys`/`threading`, so the handler, the WebSocket server and
   the console all share it without an import cycle.
 - SOCKS proxy requires the implant to have network access to the target segment.
 - All implant exits (`client kill`, Ctrl-C, `SIGTERM`, `SIGHUP`) go through
   `_shutdown_resources()` in `c2/client/client.py` plus a module-level `atexit` hook.
-  Do not add a second cleanup path, and do not wrap the beacon loop in `try/finally` —
-  the atexit closure is what catches a PTY created later by `client pty start`.
+  The atexit closure is what catches a PTY created later by `client pty start`, and
+  wrapping the beacon loop in `try/finally` bypasses it.
 - The `client <word>` dispatch chain in `run_client()` slices with
-  `command[len("client <word>"):]`. Never a numeric offset: five branches used one that
-  did not match their prefix, so modules received `['rd', 'status']` instead of
+  `command[len("client <word>"):]`. A numeric offset breaks it: five branches used one
+  that did not match their prefix, so modules received `['rd', 'status']` instead of
   `['status']` and silently answered with the usage line. `tests/test_dispatch.py`
   parses the dispatcher and evaluates the real slice expressions, so it catches both a
   reintroduced literal and a prefix that shadows a longer one.
@@ -428,9 +425,9 @@ Thread-safe via `threading.local()` connection per thread.
   as "cannot reach the server" and retried forever.
   `require_websockets()` checks the signature at connect time and raises a `ConfigError`
   naming the installed version. CI's `websocket-floor` job installs exactly the declared
-  floor and then one release below it. Do not lower the floor without checking
-  `tests/test_websocket_transport.py::TestVersionFloor`.
-- The two transports must not fork their semantics. `client kill` over WebSocket calls
+  floor and then one release below it. `tests/test_websocket_transport.py::TestVersionFloor`
+  covers the floor.
+- The two transports share their semantics. `client kill` over WebSocket calls
   `SessionManager.kill_session()` — the same call the HTTP handler makes — because
   popping `sessions` alone leaks the pending queue and leaves `active_session_id`
   pointing at a dead id. Same rule for output: both paths go through
@@ -438,8 +435,8 @@ Thread-safe via `threading.local()` connection per thread.
 - Multi-operator async server requires `aiohttp` (added to requirements.txt).
 - Modules reach optional dependencies lazily and report the install hint instead of
   raising: `clipboard_monitor` needs `pyperclip` (the `[clipboard]` extra), `multi_op`
-  needs `aiohttp` (the `[multiop]` extra). Keep that shape — the implant must answer a
-  command even on a host missing the extra. Both are declared in `pyproject.toml` and in
+  needs `aiohttp` (the `[multiop]` extra). The implant answers a command even on a host
+  missing the extra. Both are declared in `pyproject.toml` and in
   `requirements.txt`; `tests/test_packaging.py` parses every shipped import and fails if
   one is in no dependency list, or if an extra is missing from `all`.
 - `requirements.lock.txt` must be compiled **on the floor interpreter (3.10)**, not on
@@ -449,8 +446,8 @@ Thread-safe via `threading.local()` connection per thread.
   requirement pycparser==3.12" on 3.10, and a `pip-compile -U` on 3.12 silently restores
   it. Compiling on 3.10 keeps `pycparser==3.11` plus the 3.10-only backports
   (`exceptiongroup`, `typing-extensions`), and the single lock then installs on both.
-  CI's `tests on the lockfile` job runs on 3.10 and 3.12 with `pip check`; do not reduce
-  it to one interpreter, that is the check that would have caught this.
+  CI's `tests on the lockfile` job runs on 3.10 and 3.12 with `pip check`; one
+  interpreter would not catch this.
 - Keylogger on Linux may need root or `input` group access to `/dev/input/event*`.
 - Keylogger on macOS requires Accessibility permissions for pynput.
 - Chrome credential decryption on Windows: `browser_cookies` implements DPAPI

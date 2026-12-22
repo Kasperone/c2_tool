@@ -86,8 +86,8 @@ each `client …` prefix hands to its module.
 | 15 | Multi-operator | 🔶 **standalone lab module** | `multi_op.py` runs its own aiohttp server with `OperatorAuth` SQLite. It imports neither `SessionManager` nor the activity log, so it is a second, separate server with its own sessions — not multi-operator on the real one. `server start` also blocks in `web.run_app()`, so it stalls the implant that issues it. Demoted deliberately: sharing state means a sync/async rewrite |
 | 16 | DNS tunnelling | ✅ wired | `client dns` → own listener inside the module, separate from the beacon |
 | 17 | **Dynamic module loading** (server → client) | ⬜ **deleted** | `execute_from_source()` and `load_from_server()` are gone (#81). Nothing ever supplied the server callback — no endpoint serves module source — so the pair was arbitrary-code-execution surface with 0 callers, on a channel whose only credential is the shared Fernet key. The client resolves modules from `c2/modules/` by name only. See Fixed #16 |
-| 18 | Operator authentication | 🔶 **console-only, opt-in** | `operator_auth.enabled: true` makes `run_server.py` require an operator token before the console starts (`--token` / `$C2_OPERATOR_TOKEN` / prompt), with tokens stored as SHA-256 digests in `operators.db`. The implant channel is deliberately **not** authenticated — a valid `encryption.key` remains its only credential, and the wire format is unchanged. Off by default so a loopback study setup needs no token |
-| 19 | Compiled implant (Go/Rust) | ⬜ absent | out of scope for this tree |
+| 18 | Operator authentication | 🔶 **console-only, opt-in** | `operator_auth.enabled: true` makes `run_server.py` require an operator token before the console starts (`--token` / `$C2_OPERATOR_TOKEN` / prompt), with tokens stored as SHA-256 digests in `operators.db`. The implant channel is **not** authenticated — a valid `encryption.key` remains its only credential, and the wire format is unchanged. Off by default so a loopback study setup needs no token |
+| 19 | Compiled implant (Go/Rust) | ⬜ absent | not built; the implant is Python |
 | 20 | Kill date | ⬜ **absent** | no code |
 | 21 | Working-hours restriction | ⬜ **absent** | no code |
 | 22 | SaaS channels (Slack/Telegram/Discord/Gists) | ⬜ **absent** | no code |
@@ -212,7 +212,7 @@ each `client …` prefix hands to its module.
     so firing it at an implant stalls that implant's beacon loop and the console loses
     the implant. That is now stated in the docs and the module, and `run()` no longer
     reports "started" for a server that has already stopped. Making the real server
-    multi-operator remains a sync/async rewrite, deliberately out of scope.
+    multi-operator remains a sync/async rewrite.
 11. ~~**The real server had no operator authentication at all.**~~ **Fixed for the
     console, opt-in.** `operator_auth.enabled: true` makes `run_server.py` refuse to
     bind until it has an operator token — `--token`, then `operator_auth.token`, then
@@ -417,7 +417,7 @@ selectable, mTLS layers on either, and the dead domain-fronting block was delete
 (Fixed #12). What remains is the Phase 4 backlog — the modules and channels listed as
 absent above.
 
-New channels should start from a design discussion rather than a stub: half-wired code
+New channels start from a design discussion rather than a stub: half-wired code
 is what #37 spent three PRs clearing out.
 
 The items this section used to carry are all closed: transports (Fixed #12), session
