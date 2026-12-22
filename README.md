@@ -23,7 +23,7 @@
 > | Operator console | ✅ `sessions` / `use <id>` / `kill <id>` / `prune` / `report` / `help` / `exit`, headless and TTY |
 > | Operator auth | 🔶 **Console-only, opt-in** — `operator_auth.enabled: true` requires a token before the console starts; the implant channel is unchanged (the Fernet key is still its only credential) |
 > | Clean shutdown | ✅ `client kill`, Ctrl-C, `SIGTERM` and `SIGHUP` all close the PTY and stop the SOCKS listener |
-> | Tests | ✅ 589 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
+> | Tests | ✅ 620 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
 > | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
 > | mTLS | ✅ **Wired** (opt-in) — `mtls.enabled: true` makes the server require a client certificate and the client dial `https://` with the configured CA; `pinned_server_fingerprint` pins the server cert |
 > | WebSocket transport | ✅ **Wired** (opt-in) — `transport.type: websocket` makes both sides use the persistent channel; the implant holds one connection open and the server pushes commands down it. HTTP stays bound for file transfer |
@@ -357,24 +357,28 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 
 ```bash
 pip install -r requirements.lock.txt           # exact pins; or -e ".[dev]" for loose
-python -m pytest -q                            # 589 tests, ~21s (33 skip without the optional extras)
+python -m pytest -q                            # 620 tests, ~21s (33 skip without the optional extras)
 python -m ruff check .                         # pyflakes + E9: real defects only
+python scripts/mypy_baseline.py --check        # type check against the checked-in baseline
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python3 run_server.py --port 8080              # then point a client at it
 ```
 
 CI runs `ruff` (pyflakes and `E9` only — undefined names, unused imports and locals,
 broken `%`-format strings), the tests on Python 3.10 and 3.12, a run installed from
-`requirements.lock.txt` on both of those versions, then a loopback smoke test that
+`requirements.lock.txt` on both of those versions, `mypy` against `mypy_baseline.txt` on
+3.10, then a loopback smoke test that
 asserts a session registers and a command round-trips. A `websocket-floor` job installs
 exactly the `websockets` version `pyproject.toml` declares and proves the newest release
 below it is refused, so the declared floor cannot drift away from what the transport
 needs. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
 
 `ruff` is a defect gate, not a style verdict: no import sorting, no pyupgrade, no
-line-length rules, and `ruff format` is not run. A type checker is **not** wired up yet —
-`mypy --ignore-missing-imports` still finds around sixty issues, so the annotations are
-a convention rather than something CI proves.
+line-length rules, and `ruff format` is not run. Type checking is a gate too, but a
+ratcheting one: `mypy` runs in CI against `mypy_baseline.txt`, so a new finding fails
+the build while the known ones do not block. `python scripts/mypy_baseline.py --check`
+prints the current count and names anything the baseline does not already list; the
+annotations are therefore a checked convention, and the baseline only shrinks.
 
 Conventions worth respecting, because the codebase depends on them:
 

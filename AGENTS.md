@@ -306,10 +306,19 @@ Thread-safe via `threading.local()` connection per thread.
 - Type annotations on public functions. **Enforced in CI:** `ruff check .` with the
   pyflakes rules (`F`) plus `E9` — undefined names, unused imports and locals, broken
   `%`-format strings, shadowed imports. Cosmetic rules are deliberately off, and
-  `ruff format` is not run. **Not enforced:** a type checker. `mypy
-  --ignore-missing-imports` still reports ~60 findings (the handler's class-attribute
-  assignments, the `Config` unions), so adding one is a follow-up rather than a claim
-  this file should make.
+  `ruff format` is not run.
+- **Type checking is a ratchet, not a clean run.** `mypy` runs in CI against a
+  checked-in baseline: `python scripts/mypy_baseline.py --check` fails on a finding
+  that is not in `mypy_baseline.txt` and on an entry that no longer reproduces, so
+  fixing one means deleting its line. Run that command for the current count — this
+  file deliberately does not restate it, because the prose number is exactly what
+  went stale before (#79). `[tool.mypy]` in `pyproject.toml` sets `no_site_packages`
+  (without it the count follows whichever extras are installed: `websockets` alone
+  adds about forty findings), `python_version = "3.10"` and `platform = "linux"`.
+  `mypy` is pinned exactly in `[dev]` because its messages are the interface the
+  baseline is written against. The handler's class-attribute assignments and the
+  `Config` unions are the two clusters worth carving out first; do not add to the
+  baseline without reading the diff it produces.
 - YAML for config (never Python constants)
 - No external frameworks for server (stdlib http.server + threading)
 - aiohttp is used only by `multi_op`, a standalone lab server that shares nothing with

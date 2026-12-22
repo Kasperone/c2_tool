@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 
-def capture_screenshot(output_path: str = None) -> str:
+def capture_screenshot(output_path: str | None = None) -> str:
     """Capture a screenshot and return the file path.
 
     Returns the path to the captured image, or raises an error.

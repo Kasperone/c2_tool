@@ -40,7 +40,7 @@ clipboard = ["pyperclip>=1.8"]
 keylogger = ["pynput>=1.7", "evdev>=1.6"]
 webcam = ["opencv-python>=4.8"]
 build = ["pyinstaller>=6.0"]
-dev = ["pytest>=8.0", "ruff>=0.6", "tomli>=2.0; python_version < '3.11'"]
+dev = ["pytest>=8.0", "ruff>=0.6", "tomli>=2.0; python_version < '3.11'", "mypy==2.5.0"]
 all = [
     "inputimeout>=1.0.4",
     "aiohttp>=3.9",
@@ -92,3 +92,41 @@ select = ["E9", "F"]
 # Re-export surface: `from config import load_config` is the public API, so the
 # imported names are "unused" inside the package __init__ by design.
 "config/__init__.py" = ["F401"]
+
+[tool.mypy]
+# The gate is `python scripts/mypy_baseline.py --check`, which compares this output
+# against `mypy_baseline.txt` instead of demanding a clean run (#79). Everything below
+# exists to make that comparison reproducible rather than to relax it.
+#
+# Target, not interpreter: the runner's Python decides nothing here, so the 3.10 CI
+# leg and a 3.12 laptop agree. `platform` matters too — the same tree reports 77
+# findings on win32 and 84 on darwin, because the OS-gated branches differ.
+python_version = "3.10"
+platform = "linux"
+
+# The whole tree, `legacy/` and `tests/` included. Leaving them out would let the
+# archived copy and the suite drift unwatched, and `legacy/` is already in the
+# `compileall` and `ruff` targets for the same reason. `scripts/` is in here so the
+# gate's own code is checked rather than exempt from the rule it enforces.
+files = [
+    "c2",
+    "config",
+    "payloads",
+    "legacy",
+    "scripts",
+    "tests",
+    "run_server.py",
+    "run_client.py",
+    "generate_payload.py",
+]
+
+ignore_missing_imports = true
+
+# The one setting that makes the baseline portable. Without it the finding count
+# follows whatever extras happen to be installed: an installed stub types the calls
+# that are otherwise `Any`, so `websockets` alone adds about forty findings. A
+# baseline is only useful if `pip install -e ".[dev]"` and CI produce the same file,
+# so the check ignores site-packages and reports on this repository's own
+# annotations. Third-party-stub-only findings are out of scope here — they are worth
+# a separate pass, not a gate that changes with the extras.
+no_site_packages = true

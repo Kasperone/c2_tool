@@ -71,8 +71,9 @@ that job is where it shows.
 ## Before you open a PR
 
 ```bash
-python -m pytest -q                      # must pass; currently 580 tests, ~21s (33 skip without the optional extras)
+python -m pytest -q                      # must pass; currently 620 tests, ~21s (33 skip without the optional extras)
 python -m ruff check .                   # must pass; pyflakes + E9, real defects only
+python scripts/mypy_baseline.py --check  # must pass; type checks against the checked-in baseline
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 python run_server.py --port 8080         # then, in another shell:
 python run_client.py --host 127.0.0.1 --port 8080 --sleep 1
@@ -81,6 +82,20 @@ python run_client.py --host 127.0.0.1 --port 8080 --sleep 1
 `ruff` is part of the `[dev]` extra. It runs with the pyflakes rules only, so a
 clean run means no undefined names, unused imports or unused locals — not a style
 verdict. Do not run `ruff format` across the tree; a reformat buries the real diff.
+
+`mypy` is part of `[dev]` too, pinned exactly because its messages are the interface
+the baseline is written against. It does **not** run clean, and the gate does not ask
+it to: `mypy_baseline.txt` lists the known findings and
+`python scripts/mypy_baseline.py --check` fails only on a finding that is *not* in
+that file, or on an entry that no longer reproduces. So a new type error is your
+problem to fix, and a fixed one means deleting its line. Regenerate the file with
+`python scripts/mypy_baseline.py --update` **and read the diff** — a new line there
+is a new defect, not a formality.
+
+The check is reproducible because `[tool.mypy]` sets `no_site_packages` (otherwise
+the count follows whichever extras you happen to have installed — `websockets` alone
+adds about forty findings), plus `python_version = "3.10"` and `platform = "linux"`.
+It targets the whole tree, `legacy/`, `scripts/` and `tests/` included.
 
 The loopback run matters: unit tests cannot catch a broken entry point or a
 mismatched encoder, and both have happened here. Confirm a session registers, a
@@ -99,8 +114,9 @@ command dispatches, and output comes back before you push.
 ## Code conventions
 
 - Python 3.10+; use `int | None` unions rather than `Optional[int]`.
-- Type annotations on public functions. No type checker is wired up yet; the lint gate
-  below covers undefined names and unused code, not annotations.
+- Type annotations on public functions. `mypy` is wired up and gated against
+  `mypy_baseline.txt` (see "Before you open a PR"), so a new annotation error fails
+  CI while the known findings stay listed.
 - **Stdlib only for the server.** No Flask/FastAPI — `http.server` is deliberate.
 - **No async in the beacon loop or server core.** The implant is synchronous by
   design; `multi_op` and the WebSocket transport are the only async code.

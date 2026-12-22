@@ -1,0 +1,89 @@
+# Known mypy findings, one line per finding, sorted (#79).
+#
+# Format: `path:code: message`. Line numbers are deliberately absent — they move
+# with every unrelated edit, which would turn this into a file nobody can review.
+#
+# `python scripts/mypy_baseline.py --check` fails on a finding missing here and on
+# an entry that no longer reproduces, so fixing one means deleting its line.
+# Regenerate with `python scripts/mypy_baseline.py --update`, and read the diff:
+# a new line is a new defect, not a formality.
+c2/client/client.py:assignment: Incompatible types in assignment (expression has type "BufferedReader[_BufferedReaderStream]", variable has type "BufferedWriter[_BufferedWriterStream]")
+c2/logging/activity_log.py:assignment: Incompatible default for parameter "session_id" (default has type "None", parameter has type "int")
+c2/logging/activity_log.py:assignment: Incompatible default for parameter "session_id" (default has type "None", parameter has type "int")
+c2/modules/activity_report.py:index: Unsupported target for indexed assignment ("Collection[str]")
+c2/modules/activity_report.py:index: Unsupported target for indexed assignment ("Collection[str]")
+c2/modules/activity_report.py:index: Unsupported target for indexed assignment ("Collection[str]")
+c2/modules/activity_report.py:index: Unsupported target for indexed assignment ("Collection[str]")
+c2/modules/activity_report.py:misc: List comprehension has incompatible type List[dict[Any, Any]]; expected List[str]
+c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
+c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
+c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
+c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
+c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
+c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
+c2/modules/browser_cookies.py:arg-type: Argument 1 to "append" of "list" has incompatible type "tuple[str, str]"; expected "tuple[str, list[Any]]"
+c2/modules/browser_cookies.py:assignment: Incompatible default for parameter "domain_filter" (default has type "None", parameter has type "str")
+c2/modules/browser_cookies.py:assignment: Incompatible default for parameter "domain_filter" (default has type "None", parameter has type "str")
+c2/modules/browser_cookies.py:assignment: Incompatible default for parameter "domain_filter" (default has type "None", parameter has type "str")
+c2/modules/browser_cookies.py:assignment: Incompatible default for parameter "domain_filter" (default has type "None", parameter has type "str")
+c2/modules/browser_cookies.py:assignment: Incompatible default for parameter "domain_filter" (default has type "None", parameter has type "str")
+c2/modules/browser_cookies.py:attr-defined: Module has no attribute "windll"
+c2/modules/browser_cookies.py:attr-defined: Module has no attribute "windll"
+c2/modules/dns_tunnel.py:union-attr: Item "None" of "socket | None" has no attribute "sendto"
+c2/modules/dns_tunnel.py:union-attr: Item "None" of "socket | None" has no attribute "sendto"
+c2/modules/loader.py:assignment: Incompatible default for parameter "args" (default has type "None", parameter has type "list[str]")
+c2/modules/loader.py:assignment: Incompatible default for parameter "args" (default has type "None", parameter has type "list[str]")
+c2/modules/loader.py:assignment: Incompatible default for parameter "modules_dir" (default has type "None", parameter has type "str")
+c2/modules/loader.py:attr-defined: "object" has no attribute "run"
+c2/modules/loader.py:var-annotated: Need type annotation for "available" (hint: "available: list[<type>] = ...")
+c2/modules/multi_op.py:assignment: Incompatible default for parameter "auth" (default has type "None", parameter has type "OperatorAuth")
+c2/modules/persistence.py:assignment: Incompatible default for parameter "name" (default has type "None", parameter has type "str")
+c2/modules/persistence.py:assignment: Incompatible default for parameter "script_path" (default has type "None", parameter has type "str")
+c2/modules/persistence.py:assignment: Incompatible default for parameter "script_path" (default has type "None", parameter has type "str")
+c2/modules/portscan.py:assignment: Incompatible types in assignment (expression has type "list[int]", variable has type "range")
+c2/modules/rportfwd.py:assignment: Incompatible types in assignment (expression has type "socket | None", variable has type "socket")
+c2/modules/screenshot.py:attr-defined: Module has no attribute "windll"
+c2/modules/screenshot.py:attr-defined: Module has no attribute "windll"
+c2/server/handler.py:arg-type: Argument 1 to "read" of "_BufferedIOBase" has incompatible type "str"; expected "int | None"
+c2/server/handler.py:assignment: Incompatible types in assignment (expression has type "int", variable has type "str | None")
+c2/server/handler.py:attr-defined: "None" has no attribute "get"
+c2/server/handler.py:attr-defined: "None" has no attribute "get"
+c2/server/handler.py:attr-defined: "None" has no attribute "get"
+c2/server/handler.py:attr-defined: "None" has no attribute "http"
+c2/server/handler.py:attr-defined: "None" has no attribute "record_output"
+c2/server/handler.py:attr-defined: "None" has no attribute "server"
+c2/server/server.py:arg-type: Argument 2 to "start" of "WebSocketServer" has incompatible type "int | None"; expected "int"
+c2/server/server.py:assignment: Incompatible types in assignment (expression has type "ActivityLog | None", variable has type "None")
+c2/server/server.py:assignment: Incompatible types in assignment (expression has type "Config", variable has type "None")
+c2/server/server.py:assignment: Incompatible types in assignment (expression has type "SessionManager", variable has type "None")
+c2/server/server.py:assignment: Incompatible types in assignment (expression has type "dict[Any, Any] | None", variable has type "None")
+c2/server/server.py:assignment: Incompatible types in assignment (expression has type "int", variable has type "str")
+c2/server/server.py:operator: Unsupported operand types for > ("int" and "None")
+c2/server/server.py:operator: Unsupported operand types for > ("str" and "int")
+c2/server/server.py:str-bytes-safe: If x = b'abc' then f"{x}" or "{}".format(x) produces "b'abc'", not "abc". If this is desired behavior, use f"{x!r}" or "{!r}".format(x). Otherwise, decode the bytes
+c2/server/server.py:str-bytes-safe: If x = b'abc' then f"{x}" or "{}".format(x) produces "b'abc'", not "abc". If this is desired behavior, use f"{x!r}" or "{!r}".format(x). Otherwise, decode the bytes
+c2/server/server.py:union-attr: Item "None" of "dict[Any, Any] | None" has no attribute "get"
+c2/server/sessions.py:assignment: Incompatible default for parameter "session_id" (default has type "None", parameter has type "int")
+c2/server/sessions.py:assignment: Incompatible default for parameter "session_id" (default has type "None", parameter has type "int")
+c2/server/sessions.py:assignment: Incompatible default for parameter "session_id" (default has type "None", parameter has type "int")
+c2/server/sessions.py:assignment: Incompatible default for parameter "session_id" (default has type "None", parameter has type "int")
+c2/server/sessions.py:assignment: Incompatible default for parameter "session_id" (default has type "None", parameter has type "int")
+c2/server/sessions.py:assignment: Incompatible default for parameter "session_id" (default has type "None", parameter has type "int")
+c2/server/sessions.py:assignment: Incompatible default for parameter "session_id" (default has type "None", parameter has type "int")
+c2/server/sessions.py:assignment: Incompatible default for parameter "session_id" (default has type "None", parameter has type "int")
+c2/server/sessions.py:operator: Unsupported operand types for < ("float" and "None")
+c2/server/sessions.py:var-annotated: Need type annotation for "last_seen" (hint: "last_seen: dict[<type>, <type>] = ...")
+c2/server/sessions.py:var-annotated: Need type annotation for "pending_commands" (hint: "pending_commands: dict[<type>, <type>] = ...")
+c2/server/sessions.py:var-annotated: Need type annotation for "sessions" (hint: "sessions: dict[<type>, <type>] = ...")
+c2/transport/websocket.py:attr-defined: "None" has no attribute "recv"
+c2/transport/websocket.py:attr-defined: "None" has no attribute "serve_forever"
+c2/transport/websocket.py:attr-defined: "None" has no attribute "socket"
+c2/transport/websocket.py:no-redef: Name "ConnectionClosed" already defined (possibly by an import)
+legacy/c2_client.py:assignment: Incompatible types in assignment (expression has type "BufferedReader[_BufferedReaderStream]", variable has type "BufferedWriter[_BufferedWriterStream]")
+legacy/c2_server.py:var-annotated: Need type annotation for "pwned_dict" (hint: "pwned_dict: dict[<type>, <type>] = ...")
+payloads/generator.py:assignment: Incompatible default for parameter "hidden_imports" (default has type "None", parameter has type "list[Any]")
+payloads/generator.py:assignment: Incompatible default for parameter "icon_path" (default has type "None", parameter has type "str")
+tests/test_dispatch.py:attr-defined: "expr" has no attribute "value"
+tests/test_dispatch.py:attr-defined: "expr" has no attribute "value"
+tests/test_dispatch.py:return-value: Incompatible return value type (got "list[tuple[str | bytes | int | float | complex | EllipsisType | None, Any, expr]]", expected "list[tuple[str, str, expr]]")
+tests/test_dispatch.py:var-annotated: Need type annotation for "output" (hint: "output: list[<type>] = ...")
