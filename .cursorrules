@@ -79,7 +79,7 @@ educational use only.
   `AGENTS.md` → Commit Identity for the detail
 
 ## Testing
-- `tests/` holds the suite (605 tests, ~21 s, hermetic — no network, no root). Run
+- `tests/` holds the suite (620 tests, ~21 s, hermetic — no network, no root). Run
   `python3 -m pytest -q`; the tests that need an optional extra skip rather than fail, so
   a bare install reports 33 skips. A loopback run still matters for what unit tests cannot
   see. Locally: `python3 run_server.py --port 8080` then
