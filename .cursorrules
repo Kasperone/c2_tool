@@ -83,10 +83,11 @@ educational use only.
   `AGENTS.md` → Commit Identity for the detail
 
 ## Testing
-- `tests/` holds the suite (622 tests, ~21 s, hermetic — no network, no root). Run
-  `python3 -m pytest -q`; the tests that need an optional extra skip rather than fail, so
-  a bare install reports 33 skips. A loopback run still matters for what unit tests cannot
-  see. Locally: `python3 run_server.py --port 8080` then
+- `tests/` holds the suite (692 tests, hermetic — no network, no root). Run
+  `python3 -m pytest -q`; it takes ~9 s on a bare `.[dev]` install, where the tests that
+  need an optional extra skip rather than fail (33 skips), or ~22 s with the optional
+  extras installed, which leaves 1 skip. A loopback run still matters for what unit tests
+  cannot see. Locally: `python3 run_server.py --port 8080` then
   `python3 run_client.py --host 127.0.0.1 --port 8080 --sleep 1`
 - Coverage is a ratchet, not a target: `python3 -m pytest --cov` measures `c2/` and
   `config/` (scope in `[tool.coverage.run]`) and prints the line ranges no test

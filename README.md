@@ -23,7 +23,7 @@
 > | Operator console | ✅ `sessions` / `use <id>` / `kill <id>` / `prune` / `report` / `help` / `exit`, headless and TTY |
 > | Operator auth | 🔶 **Console-only, opt-in** — `operator_auth.enabled: true` requires a token before the console starts; the implant channel is unchanged (the Fernet key is still its only credential) |
 > | Clean shutdown | ✅ `client kill`, Ctrl-C, `SIGTERM` and `SIGHUP` all close the PTY and stop the SOCKS listener |
-> | Tests | ✅ 622 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
+> | Tests | ✅ 692 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
 > | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
 > | mTLS | ✅ **Wired** (opt-in) — `mtls.enabled: true` makes the server require a client certificate and the client dial `https://` with the configured CA; `pinned_server_fingerprint` pins the server cert |
 > | WebSocket transport | ✅ **Wired** (opt-in) — `transport.type: websocket` makes both sides use the persistent channel; the implant holds one connection open and the server pushes commands down it. HTTP stays bound for file transfer |
@@ -372,7 +372,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 
 ```bash
 pip install -r requirements.lock.txt           # exact pins; or -e ".[dev]" for loose
-python -m pytest -q                            # 622 tests, ~21s (33 skip without the optional extras)
+python -m pytest -q                            # 692 tests; ~9s bare (33 skip), ~22s with the extras installed
 python -m pytest --cov                         # the same suite, plus per-file coverage
 python -m ruff check .                         # pyflakes + E9: real defects only
 python scripts/mypy_baseline.py --check        # type check against the checked-in baseline

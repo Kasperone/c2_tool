@@ -287,6 +287,26 @@ each `client …` prefix hands to its module.
     size. Half-wiring only the poll would be the same misleading state in a new place.
     Same reasoning as Fixed #12: deleting is reversible, a client-side path with no
     honest test is not.
+16. ~~**Dynamic module loading was a loader with no transport under it.**~~ **Deleted.**
+    `ModuleLoader` carried `execute_from_source(source, args)` — a temp file plus
+    `exec_module` — and `load_from_server(name, server_callback)`, which fed it source
+    fetched by that callback. Nothing ever supplied the callback: no endpoint serves
+    module source, so the pair had **0 callers** outside `loader.py` and a test file.
+    Both are gone, along with the `tempfile` import they alone needed; the loader now
+    exposes `list_modules()`, `load_module()` and `execute()` and nothing else.
+    **Why delete rather than wire:** the "feature" is arbitrary code execution on the
+    implant, delivered over a channel that authenticates with a shared Fernet key and
+    no operator identity (`operator_auth` covers the console only). Wiring it would
+    mean adding an endpoint that ships Python source to an implant, which is a change
+    to the trust model, not a small feature — the issue itself says it "deserves its
+    own design note first". Deleting is reversible (git history); a half-wired
+    remote-code path with no honest test is not, which is the same call Fixed #12 and
+    Fixed #13 made.
+    `tests/test_modules.py::TestRemoteModuleLoadingStaysRemoved` pins the removal three
+    ways: the loader's public surface is exactly the three name-based methods, no
+    shipping module mentions either removed name, and the client's AST uses only
+    `loader.execute`. All three were verified against a deliberate re-add.
+
 17. ~~**Console output interleaved with typing, and nothing serialised stdout.**~~
     **Fixed in #86.** Every operator-facing write now goes through
     `c2/server/console.py`, which is one lock and one `write()` per logical message.
@@ -312,26 +332,6 @@ each `client …` prefix hands to its module.
     `tests/test_console_output.py` (the writer, including a two-thread contiguity
     test that fails without the lock) and `TestConsoleOutputIsSerialised` in
     `tests/test_console.py` (one message per console command).
-
-16. ~~**Dynamic module loading was a loader with no transport under it.**~~ **Deleted.**
-    `ModuleLoader` carried `execute_from_source(source, args)` — a temp file plus
-    `exec_module` — and `load_from_server(name, server_callback)`, which fed it source
-    fetched by that callback. Nothing ever supplied the callback: no endpoint serves
-    module source, so the pair had **0 callers** outside `loader.py` and a test file.
-    Both are gone, along with the `tempfile` import they alone needed; the loader now
-    exposes `list_modules()`, `load_module()` and `execute()` and nothing else.
-    **Why delete rather than wire:** the "feature" is arbitrary code execution on the
-    implant, delivered over a channel that authenticates with a shared Fernet key and
-    no operator identity (`operator_auth` covers the console only). Wiring it would
-    mean adding an endpoint that ships Python source to an implant, which is a change
-    to the trust model, not a small feature — the issue itself says it "deserves its
-    own design note first". Deleting is reversible (git history); a half-wired
-    remote-code path with no honest test is not, which is the same call Fixed #12 and
-    Fixed #13 made.
-    `tests/test_modules.py::TestRemoteModuleLoadingStaysRemoved` pins the removal three
-    ways: the loader's public surface is exactly the three name-based methods, no
-    shipping module mentions either removed name, and the client's AST uses only
-    `loader.execute`. All three were verified against a deliberate re-add.
 
 18. ~~**No entry point reports its version.**~~ **Fixed in #87.** `pyproject.toml`
     declared `version = "0.1.0"` and nothing read it, so a bug report could not name
@@ -430,7 +430,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 622 tests, ~21 s, hermetic (no network, no root); 33 skip without the optional extras |
+| `tests/` | 692 tests, hermetic (no network, no root): ~9 s on a bare `.[dev]` install (33 skip), ~22 s with the optional extras installed (1 skip) |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12 (3.12 also measures coverage against the `fail_under` floor and writes the table to the job summary), `compileall`, a `mypy` job that compares the tree against `mypy_baseline.txt` on 3.10 (new findings fail, known ones do not), a `websocket-floor` job that pins `websockets` to the exact floor `pyproject.toml` declares (and proves the newest release below it is refused), plus a loopback smoke test that asserts a session registers and a command round-trips |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[clipboard]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]` and `[all]` (every runtime extra); console scripts `c2-server`, `c2-client`, `c2-payload`. All six commands take `--version`, read from the installed distribution metadata (Fixed #18) |
 | Licence | `LICENSE` — MIT |
