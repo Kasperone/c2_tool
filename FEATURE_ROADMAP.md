@@ -41,7 +41,7 @@ otherwise.
 | 8 | **mTLS** | ✅ **wired, opt-in** | `mtls.enabled: true` → `run_server()` wraps its listening socket in an `SSLContext` with `CERT_REQUIRED`, and `run_client()` dials `https://` through a `requests.Session` carrying the client cert. `pinned_server_fingerprint` pins the server. Off by default, so the plain-HTTP path is unchanged. Refuses `http.proxy` |
 | 9 | **WebSocket transport** | ✅ **wired, opt-in** | `transport.type: websocket` → `run_server()` stands up a second listener on `transport.ws_port` and `run_client()` holds one socket open; the console still queues into `SessionManager` and both paths share the queue, the log and the `kill_session()` semantics |
 | 10 | SOCKS5 proxy | ✅ wired | `client socks start` → `SOCKSProxy` |
-| 11 | Data hiding in cookies/headers | ⬜ **absent** | `hide_in_headers` / `hide_in_cookies` are YAML keys with **0 Python reads** |
+| 11 | Data hiding in cookies/headers | ⬜ **absent** | removed in [#82](https://github.com/Kasperone/c2_tool/issues/82): the unread `data:` block (`hide_in_headers` / `hide_in_cookies`) is gone from `jquery_cdn.yaml`. A payload-sized header or `Cookie` value is also a poor carrier — Fernet expands it ~1.33x and the stdlib server answers `431` past ~65 KB, so command output could not travel that way |
 | 12 | Response body shaping | ⬜ **absent** | no code |
 | 13 | **Domain fronting** | ⬜ **absent** | removed in [#67](https://github.com/Kasperone/c2_tool/issues/67): the `domain_fronting:` YAML block, its `MAPPING_SECTIONS` entry and the doc references are gone. Most CDNs now refuse a mismatched `Host`, so an implementation that only worked against a CDN you control would be the same half-wired state the block represented |
 
@@ -269,6 +269,24 @@ each `client …` prefix hands to its module.
     `output_path: str` while both call sites pass `str | None` — the bug the issue
     called out as not cosmetic. It now reads `str | None`, which is what it always
     did.
+15. ~~**`hide_in_headers` / `hide_in_cookies` were profile keys nothing read.**~~
+    **Deleted.** `jquery_cdn.yaml` — the worked example `README.md` tells a reader to
+    copy — ended in a `data:` block promising "hide data in custom headers" and "hide
+    data in the Cookie header". No Python file read either key, so `true` changed
+    nothing. `amazon_cdn.yaml` never had the block. It is gone, and
+    `tests/test_profiles.py::TestProfileDataBlockStaysRemoved` fails if it comes back
+    in any profile or if a shipping module starts reading the keys.
+    **Why delete rather than wire:** the flag names two carriers, and neither suits the
+    payload this protocol actually carries. A request header line is capped by
+    `http.client._MAXLINE` (64 KiB) and the server answers `431` past it — measured at
+    ~70 KB for a custom header and ~66 KB for `Cookie`. Fernet expands plaintext ~1.33x,
+    so a header-borne payload tops out near 48 KB of command output, while the body
+    path it would replace has only `server.max_upload_bytes` (64 MiB) above it. Worse,
+    it is the *response* direction that would need the header: the request direction
+    already hides the token in the URI, and the POST body carries output of unbounded
+    size. Half-wiring only the poll would be the same misleading state in a new place.
+    Same reasoning as Fixed #12: deleting is reversible, a client-side path with no
+    honest test is not.
 
 ---
 
@@ -324,7 +342,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 620 tests, ~21 s, hermetic (no network, no root); 33 skip without the optional extras |
+| `tests/` | 625 tests, ~21 s, hermetic (no network, no root); 33 skip without the optional extras |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, a `mypy` job that compares the tree against `mypy_baseline.txt` on 3.10 (new findings fail, known ones do not), a `websocket-floor` job that pins `websockets` to the exact floor `pyproject.toml` declares (and proves the newest release below it is refused), plus a loopback smoke test that asserts a session registers and a command round-trips |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[clipboard]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]` and `[all]` (every runtime extra); console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |
