@@ -1050,7 +1050,6 @@ c2_activity.db         # Engagement data
 operators.db           # Operator token digests (console auth)
 incoming/              # Exfiltrated files
 temp.py                # Scratch files
-packages.microsoft.gpg # Stray files
 ```
 
 Add these to your `.gitignore`.
