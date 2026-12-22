@@ -287,6 +287,31 @@ each `client …` prefix hands to its module.
     size. Half-wiring only the poll would be the same misleading state in a new place.
     Same reasoning as Fixed #12: deleting is reversible, a client-side path with no
     honest test is not.
+17. ~~**Console output interleaved with typing, and nothing serialised stdout.**~~
+    **Fixed in #86.** Every operator-facing write now goes through
+    `c2/server/console.py`, which is one lock and one `write()` per logical message.
+    The handler's output path, its diagnostics, the WebSocket server's connection
+    messages and the whole operator console were converted; `help`, `sessions`,
+    `prune` and the kill/use notices each became a single message instead of one
+    `print()` per line. `begin_prompt()` / `end_prompt()` bracket the blocking read,
+    so a message that arrives while the operator is at the prompt is emitted on a
+    clean line with the prompt redrawn under it — the console prints the prompt
+    itself and hands `input()` an empty string, so showing the prompt and arming the
+    redraw are one locked step and a message cannot print the prompt twice. The
+    escape sequence is written only when the stream says it is a tty, so a redirect
+    or a pipe gets plain text.
+    **What this does not do:** restore the characters the operator had half-typed.
+    That needs raw-mode line editing per platform (`termios` versus `msvcrt`), which
+    is the cross-platform cost that kept option B out of the issue. The tty line
+    discipline still holds the buffer, so Enter submits the whole line — only its
+    display is cleared. Verified live in a pty: a message arriving mid-word renders
+    as `operator@server:~$ half-typed` / `\r\e[KANSWER1` / `ANSWER2` /
+    `operator@server:~$ -rest`, and the implant received `half-typed-rest`.
+    **Option C is the shape to grow into** if the console ever stops blocking in
+    `input()`; the `say()` call sites are already that seam. Pinned by
+    `tests/test_console_output.py` (the writer, including a two-thread contiguity
+    test that fails without the lock) and `TestConsoleOutputIsSerialised` in
+    `tests/test_console.py` (one message per console command).
 
 16. ~~**Dynamic module loading was a loader with no transport under it.**~~ **Deleted.**
     `ModuleLoader` carried `execute_from_source(source, args)` — a temp file plus

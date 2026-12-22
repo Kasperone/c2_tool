@@ -25,6 +25,7 @@ c2_tool/
 │   ├── server/
 │   │   ├── server.py         # run_server(): handler, session mgr, logging, operator console
 │   │   ├── handler.py        # C2Handler (BaseHTTPRequestHandler) with profile-aware routing
+│   │   ├── console.py        # Console: the one serialised, prompt-aware output path (#86)
 │   │   ├── operator_auth.py  # console token auth (opt-in, console only, no wire change)
 │   │   └── sessions.py       # SessionManager: state, command queue, kill/prune, auto-switch
 │   ├── transport/
@@ -343,6 +344,20 @@ Thread-safe via `threading.local()` connection per thread.
   `Content-Length` is an OOM. Bodies are decrypted before writing to a `.part` file and
   `os.replace()`d into place, so a failed upload never leaves a truncated file.
 - `INPUT_TIMEOUT` + `KEEP_ALIVE_CMD` mitigate Azure/hosting idle-connection kills (~4min).
+- **Operator output has exactly one path: `c2.server.console`.** `ThreadingMixIn` gives
+  every HTTP request its own thread, `serve_forever` has one, each WebSocket connection
+  has one, and the console blocks in `input()` on another — so a bare `print()` lets two
+  of them interleave *within* one message, and an implant's answer lands in the middle
+  of the prompt (#86). `console.say()` is one lock and one write per logical message;
+  `console.begin_prompt()` / `end_prompt()` bracket the blocking read, so a message
+  arriving while the operator is at the prompt is emitted on a clean line with the
+  prompt redrawn under it. Do not add a `print()` to server-side code, and do not
+  build a multi-line reply out of several `say()` calls: pass one string with newlines,
+  or the lines can be split by another thread. The client's prints are its own console
+  (the implant has no operator prompt) and are out of scope. Pinned by
+  `tests/test_console_output.py` and `tests/test_console.py::TestConsoleOutputIsSerialised`.
+  `console.py` imports only `sys`/`threading`, so the handler, the WebSocket server and
+  the console all share it without an import cycle.
 - SOCKS proxy requires the implant to have network access to the target segment.
 - All implant exits (`client kill`, Ctrl-C, `SIGTERM`, `SIGHUP`) go through
   `_shutdown_resources()` in `c2/client/client.py` plus a module-level `atexit` hook.

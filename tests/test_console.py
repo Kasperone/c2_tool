@@ -9,6 +9,7 @@ import builtins
 
 import pytest
 
+from c2.server.console import ERASE_LINE
 from c2.server.server import _auto_switch_quiet_seconds, _operator_loop
 from c2.server.sessions import SessionManager
 
@@ -263,42 +264,34 @@ class TestAuthenticatedPrompt:
     def test_prompt_carries_the_operator_name(self, monkeypatch, capsys, minimal_config):
         """With auth on, the prompt is the only place that says who is typing.
 
-        `input()` is scripted here, so the prompt argument is what is checked.
+        The console writes the prompt itself (so it can redraw it under an
+        asynchronous message), so the output stream is what is checked.
         """
-        seen = []
-        scripted = iter(["exit"])
-
-        def fake_input(prompt=""):
-            seen.append(prompt)
-            try:
-                return next(scripted)
-            except StopIteration:
-                raise EOFError from None
-
-        monkeypatch.setattr(builtins, "input", fake_input)
+        feed(monkeypatch, ["exit"])
         monkeypatch.setattr("sys.stdin.isatty", lambda: True)
         mgr = SessionManager()
         mgr.register_client("deploy@box@1")
         _operator_loop(minimal_config, mgr, None, operator="alice")
-        assert seen and seen[0] == "alice deploy@box:~$ "
+        assert "alice deploy@box:~$ " in capsys.readouterr().out
 
     def test_no_operator_means_the_old_prompt(self, monkeypatch, capsys, minimal_config):
-        seen = []
-        scripted = iter(["exit"])
-
-        def fake_input(prompt=""):
-            seen.append(prompt)
-            try:
-                return next(scripted)
-            except StopIteration:
-                raise EOFError from None
-
-        monkeypatch.setattr(builtins, "input", fake_input)
+        feed(monkeypatch, ["exit"])
         monkeypatch.setattr("sys.stdin.isatty", lambda: True)
         mgr = SessionManager()
         mgr.register_client("deploy@box@1")
         _operator_loop(minimal_config, mgr, None)
-        assert seen and seen[0] == "deploy@box:~$ "
+        out = capsys.readouterr().out
+        assert "deploy@box:~$ " in out
+        assert "alice" not in out
+
+    def test_headless_console_writes_no_prompt(self, monkeypatch, capsys, minimal_config):
+        """A redirected stdin has no operator watching a prompt, so none is printed."""
+        feed(monkeypatch, ["sessions"])
+        monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+        mgr = SessionManager()
+        mgr.register_client("deploy@box@1")
+        _operator_loop(minimal_config, mgr, None)
+        assert "deploy@box:~$" not in capsys.readouterr().out
 
 
 class TestAutoSwitchThreshold:
@@ -332,3 +325,122 @@ class TestAutoSwitchThreshold:
 
         with pytest.raises(ConfigError):
             _auto_switch_quiet_seconds(Config({"server": {}}), {"auto_switch_quiet_seconds": "soon"})
+
+
+class TestConsoleOutputIsSerialised:
+    """Every console write goes through `c2.server.console` (#86).
+
+    A command that prints several lines used to be several `print()` calls, so
+    an implant's answer could land between them. Each of these pins one message
+    per command: the fake stream counts writes, and one message is one write.
+    """
+
+    @staticmethod
+    def _writer(monkeypatch, tty=False):
+        from conftest import FakeStream
+        from c2.server import console as console_module
+        from c2.server.console import Console
+
+        stream = FakeStream(tty=tty)
+        monkeypatch.setattr(console_module, "default_console", Console(stream))
+        return stream
+
+    def test_help_is_one_message(self, monkeypatch, minimal_config):
+        stream = self._writer(monkeypatch)
+        feed(monkeypatch, ["help", "exit"])
+        _operator_loop(minimal_config, SessionManager(), None)
+        assert stream.text.count("sessions        list connected implants") == 1
+        assert len(stream.writes) == 1, f"help wrote {len(stream.writes)} times, expected one message"
+
+    def test_sessions_is_one_message(self, monkeypatch, minimal_config):
+        stream = self._writer(monkeypatch)
+        mgr = SessionManager()
+        mgr.register_client("a@h@1")
+        mgr.register_client("b@h@2")
+        feed(monkeypatch, ["sessions", "exit"])
+        _operator_loop(minimal_config, mgr, None)
+        assert "1: a@h@1 *" in stream.text and "2: b@h@2" in stream.text
+        assert len(stream.writes) == 1
+
+    def test_prune_is_one_message(self, monkeypatch, minimal_config):
+        stream = self._writer(monkeypatch)
+        mgr = SessionManager()
+        mgr.register_client("stale@h@1")
+        mgr.register_client("stale2@h@2")
+        mgr.last_seen[1] -= 1000
+        mgr.last_seen[2] -= 1000
+        feed(monkeypatch, ["prune", "exit"])
+        _operator_loop(minimal_config, mgr, None)
+        assert "dropped 1: stale@h@1" in stream.text
+        assert "dropped 2: stale2@h@2" in stream.text
+        assert len(stream.writes) == 1
+
+    def test_a_queued_command_is_one_message(self, monkeypatch, minimal_config):
+        stream = self._writer(monkeypatch)
+        mgr = SessionManager()
+        mgr.register_client("a@h@1")
+        feed(monkeypatch, ["whoami", "exit"])
+        _operator_loop(minimal_config, mgr, None)
+        assert "queued for session 1: whoami" in stream.text
+        assert len(stream.writes) == 1
+
+    def test_the_prompt_is_armed_before_each_read_and_disarmed_after(
+        self, monkeypatch, minimal_config
+    ):
+        """A message arriving between reads must not be given a prompt to redraw."""
+        from conftest import FakeStream
+        from c2.server import console as console_module
+        from c2.server.console import Console
+
+        stream = FakeStream(tty=True)
+        monkeypatch.setattr(console_module, "default_console", Console(stream))
+        monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+
+        armed_during_read = []
+        scripted = iter(["sessions", "exit"])
+
+        def fake_input(prompt=""):
+            armed_during_read.append(console_module.default_console._prompt)
+            try:
+                return next(scripted)
+            except StopIteration:
+                raise EOFError from None
+
+        monkeypatch.setattr(builtins, "input", fake_input)
+        mgr = SessionManager()
+        mgr.register_client("deploy@box@1")
+        _operator_loop(minimal_config, mgr, None)
+
+        assert armed_during_read == ["deploy@box:~$ ", "deploy@box:~$ "]
+        # After the loop no prompt is armed: nothing can redraw a prompt that is
+        # no longer on screen.
+        assert console_module.default_console._prompt == ""
+
+    def test_an_asynchronous_message_lands_on_its_own_line(self, monkeypatch, minimal_config):
+        """The issue's scenario: implant output while the operator is typing."""
+        from conftest import FakeStream
+        from c2.server import console as console_module
+        from c2.server.console import Console
+
+        stream = FakeStream(tty=True)
+        monkeypatch.setattr(console_module, "default_console", Console(stream))
+        monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+        mgr = SessionManager()
+        mgr.register_client("deploy@box@1")
+
+        scripted = iter(["exit"])
+
+        def fake_input(prompt=""):
+            # The operator is "typing" and an HTTP thread answers.
+            console_module.say("whoami output")
+            try:
+                return next(scripted)
+            except StopIteration:
+                raise EOFError from None
+
+        monkeypatch.setattr(builtins, "input", fake_input)
+        _operator_loop(minimal_config, mgr, None)
+
+        assert stream.text.endswith(
+            "deploy@box:~$ " + ERASE_LINE + "whoami output\n" + "deploy@box:~$ "
+        ), repr(stream.text)

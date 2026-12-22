@@ -1,5 +1,7 @@
 """Shared fixtures for the c2_tool test suite."""
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,62 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from config import Config  # noqa: E402
+
+
+class FakeStream:
+    """A text stream that records every character, for driving `Console`.
+
+    `slow` makes `write()` yield between characters, which is what a real
+    terminal does when it echoes: without the console's lock, two threads
+    writing at once interleave *inside* a message and a test sees shredded
+    lines. `writes` keeps one entry per `write()` call, so a test can assert a
+    logical message was one call rather than three. `tty` is what `isatty()`
+    answers, which is how the writer decides whether escape sequences are safe.
+    """
+
+    def __init__(self, tty: bool = False, slow: bool = False) -> None:
+        self._tty = tty
+        self._slow = slow
+        self._chars: list[str] = []
+        self._lock = threading.Lock()
+        self.writes: list[str] = []
+        self.flushes = 0
+
+    def write(self, text: str) -> int:
+        with self._lock:
+            self.writes.append(text)
+        for char in text:
+            with self._lock:
+                self._chars.append(char)
+            if self._slow and char != "\n":
+                time.sleep(0)
+        return len(text)
+
+    def flush(self) -> None:
+        self.flushes += 1
+
+    def isatty(self) -> bool:
+        return self._tty
+
+    def clear(self) -> None:
+        with self._lock:
+            self._chars.clear()
+            self.writes.clear()
+
+    @property
+    def text(self) -> str:
+        return "".join(self._chars)
+
+    def lines(self) -> list[str]:
+        """Logical lines, split on newline only.
+
+        Not `str.splitlines()`: that also splits on `\\r`, which the redraw's
+        erase sequence starts with, so one redrawn message would look like two.
+        """
+        text = self.text
+        if not text:
+            return []
+        return text.split("\n")[:-1] if text.endswith("\n") else text.split("\n")
 
 
 @pytest.fixture
