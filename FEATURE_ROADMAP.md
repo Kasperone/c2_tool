@@ -235,6 +235,14 @@ each `client …` prefix hands to its module.
     that. An implementation would pass only against a CDN you control, which is the same
     half-wired state in a new place. Deleting is also reversible — the config is in git
     history — whereas a client-side code path with no honest test is not.
+13. ~~**`screenshot.encode_base64` was a second transport nothing called.**~~ **Deleted.**
+    The helper base64-encoded a file "for transmission" and had **0 callers** — the client
+    reads the capture and calls `cipher.encrypt()` itself in `_handle_screenshot()`. Base64
+    of a full-resolution screenshot is also ~33% larger than the ciphertext that path
+    actually sends, so a reader who wired the helper up would have uploaded more than
+    necessary. The function and its now-unused `base64` import are gone; `ruff` confirmed
+    the import was unreferenced once the function left. Same reasoning as Fixed #12 —
+    deleting is reversible, a half-wired second path is not.
 
 ---
 

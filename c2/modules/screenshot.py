@@ -7,7 +7,6 @@ import os
 import sys
 import subprocess
 import tempfile
-import base64
 
 
 def capture_screenshot(output_path: str = None) -> str:
@@ -119,12 +118,6 @@ def _capture_windows(output_path: str) -> str:
 
     except Exception as e:
         raise RuntimeError(f"Windows screenshot failed: {e}")
-
-
-def encode_base64(filepath: str) -> str:
-    """Read and base64-encode a file for transmission."""
-    with open(filepath, "rb") as f:
-        return base64.b64encode(f.read()).decode()
 
 
 def run(args: list[str]) -> str:
