@@ -61,7 +61,13 @@ def _forbid(monkeypatch, module, names) -> None:
 
 
 def _print_calls(path: pathlib.Path, function_name: str) -> list[str]:
-    """Every `print(...)` inside the named function or method, as unparsed source text."""
+    """Every operator-facing write inside the named function, as unparsed source text.
+
+    Covers both `print(...)` and `console.say(...)`: #98 routes the server's output
+    through a prompt-aware writer, so the banner is a `say()` call there. Matching on
+    the call rather than on the writer keeps this test about *where* the version
+    appears, not about which function happens to emit it.
+    """
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     functions = [
         node
@@ -70,13 +76,19 @@ def _print_calls(path: pathlib.Path, function_name: str) -> list[str]:
         and node.name == function_name
     ]
     assert functions, f"no function or method named {function_name!r} in {path}"
+
+    def is_write(call: ast.Call) -> bool:
+        if isinstance(call.func, ast.Name):
+            return call.func.id == "print"
+        if isinstance(call.func, ast.Attribute):
+            return call.func.attr in ("say", "write", "print")
+        return False
+
     return [
         " ".join(ast.unparse(arg) for arg in node.args)
         for function in functions
         for node in ast.walk(function)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "print"
+        if isinstance(node, ast.Call) and is_write(node)
     ]
 
 
