@@ -32,7 +32,6 @@ c2/modules/browser_cookies.py:attr-defined: Module has no attribute "windll"
 c2/modules/dns_tunnel.py:union-attr: Item "None" of "socket | None" has no attribute "sendto"
 c2/modules/dns_tunnel.py:union-attr: Item "None" of "socket | None" has no attribute "sendto"
 c2/modules/loader.py:assignment: Incompatible default for parameter "args" (default has type "None", parameter has type "list[str]")
-c2/modules/loader.py:assignment: Incompatible default for parameter "args" (default has type "None", parameter has type "list[str]")
 c2/modules/loader.py:assignment: Incompatible default for parameter "modules_dir" (default has type "None", parameter has type "str")
 c2/modules/loader.py:attr-defined: "object" has no attribute "run"
 c2/modules/loader.py:var-annotated: Need type annotation for "available" (hint: "available: list[<type>] = ...")

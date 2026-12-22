@@ -79,7 +79,7 @@ educational use only.
   `AGENTS.md` → Commit Identity for the detail
 
 ## Testing
-- `tests/` holds the suite (625 tests, ~21 s, hermetic — no network, no root). Run
+- `tests/` holds the suite (622 tests, ~21 s, hermetic — no network, no root). Run
   `python3 -m pytest -q`; the tests that need an optional extra skip rather than fail, so
   a bare install reports 33 skips. A loopback run still matters for what unit tests cannot
   see. Locally: `python3 run_server.py --port 8080` then
@@ -110,6 +110,10 @@ educational use only.
   `FEATURE_ROADMAP.md` → Fixed #15.
 - Re-add a `domain_fronting:` block. It was removed in #67 because nothing read it and
   no honest test exists without a CDN you control; see `FEATURE_ROADMAP.md` → Fixed #12.
+- Re-add `ModuleLoader.execute_from_source()` or `load_from_server()`. They were deleted
+  in #81: no endpoint serves module source, so they were a remote-code-execution path
+  with 0 callers on a channel whose only credential is the shared Fernet key. Modules
+  are loaded from `c2/modules/` by name. See `FEATURE_ROADMAP.md` → Fixed #16.
 
 `mtls:` and `transport:` **are** read (see `c2/transport/mtls.py` and
 `c2/transport/selection.py`), so do not "helpfully" delete them as dead config.

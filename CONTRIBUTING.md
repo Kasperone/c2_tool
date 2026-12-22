@@ -71,7 +71,7 @@ that job is where it shows.
 ## Before you open a PR
 
 ```bash
-python -m pytest -q                      # must pass; currently 625 tests, ~21s (33 skip without the optional extras)
+python -m pytest -q                      # must pass; currently 622 tests, ~21s (33 skip without the optional extras)
 python -m ruff check .                   # must pass; pyflakes + E9, real defects only
 python scripts/mypy_baseline.py --check  # must pass; type checks against the checked-in baseline
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
