@@ -551,6 +551,10 @@ client screenshot /tmp/screen.png  # Specify save path
 ```
 
 Cross-platform: uses GDI on Windows, `screencapture` on macOS, `scrot` on Linux.
+On Windows the image is saved as PNG when Pillow happens to be installed and as a BMP
+when it is not (Pillow is not a dependency), and the returned path carries the matching
+extension. `client screenshot` uploads whatever path it is given, so a
+`client screenshot shot.png` on a Pillow-less Windows host arrives as `shot.bmp`.
 
 #### Keylogger
 
