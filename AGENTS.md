@@ -391,9 +391,8 @@ Thread-safe via `threading.local()` connection per thread.
 ## Security Sensitivities
 
 - **Never commit real keys** — KEY and ZIP_PASSWORD are placeholders
-- `packages.microsoft.gpg` — stray GPG key file, should be gitignored
 - `incoming/` directory receives uploaded files — gitignore it
-- `temp.py` — scratch file, gitignore candidate
+- Scratch files (`temp.py`, `*.tmp`) — already covered by `.gitignore`
 - `c2_activity.db` — contains all captured outputs — gitignore it
 - `operators.db` — operator console tokens (SHA-256 digests) — gitignore it
 - Certificate files (`*.crt`, `*.key`) — gitignore all
