@@ -43,9 +43,10 @@ IMPORT_TO_DISTRIBUTION = {
 }
 
 # Undeclared on purpose: a screenshot prefers PNG via Pillow when it happens to be
-# installed and writes a raw BMP when it is not, so nothing has to install it.
+# installed and writes a real BMP (header included) when it is not, so nothing has to
+# install it.
 OPTIONAL_IF_PRESENT = {
-    "PIL": "screenshot.py falls back to raw BMP, so Pillow is never required",
+    "PIL": "screenshot.py falls back to a valid BMP, so Pillow is never required",
 }
 
 # Packages that live in this repository rather than on PyPI.

@@ -54,7 +54,7 @@ All dispatched from `c2/client/client.py` and reachable from the operator consol
 | Module | Command | Notes |
 |---|---|---|
 | `portscan` | `client scan` | threaded TCP connect |
-| `screenshot` | `client screenshot` | GDI / screencapture / scrot |
+| `screenshot` | `client screenshot` | GDI / screencapture / scrot; Windows writes PNG via Pillow when present, otherwise a real BMP (`Pillow` is in no dependency list, so the fallback is the normal path) |
 | `keylogger` | `client keylog` | Linux needs root or `input` group |
 | `credharvest` | `client credharvest` | Chrome passwords come back **still encrypted** |
 | `rportfwd` | `client rportfwd` | reverse port forward |
@@ -163,6 +163,11 @@ each `client …` prefix hands to its module.
    - `enum_local` string-matched the output of `sudo -n true 2>&1` to decide whether
      the user had passwordless sudo, so a host with no sudo at all was reported as
      having it. It now uses the exit status.
+   - `screenshot` on Windows wrote the raw `GetDIBits` buffer into a `.png` path when
+     Pillow was absent — no file header, so the upload opened nowhere. Pillow is in no
+     dependency list, which made that the path every stock install took. The fallback
+     now writes a real BMP (`encode_bmp()`, `b"BM"` + `BITMAPFILEHEADER` +
+     `BITMAPINFOHEADER`) and returns a `.bmp` path, so the name matches the content.
    `mypy --ignore-missing-imports` still finds ~60 issues, so a type checker remains a
    follow-up and the docs no longer claim CI proves the annotations.
 7. ~~**Two implementations shipped side by side.**~~ **Fixed.** `c2_server.py`,
