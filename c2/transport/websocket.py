@@ -74,6 +74,7 @@ from urllib.parse import urlsplit
 
 from config import ConfigError
 from c2.crypto.encryption import create_cipher
+from c2.server import console as server_console
 
 WEBSOCKETS_MISSING = (
     "the websocket transport needs the `websockets` package, which is an optional "
@@ -572,7 +573,7 @@ class WebSocketServer:
             # calling it one sends an operator hunting for a key mismatch.
             return None
         except TimeoutError:
-            print("WebSocket client never sent a registration frame")
+            server_console.say("WebSocket client never sent a registration frame")
             self._reject(conn, CLOSE_BAD_MESSAGE, "registration timed out")
             return None
 
@@ -582,7 +583,7 @@ class WebSocketServer:
                 raise ValueError("expected a register frame")
             client_str = self.cipher.decrypt(str(message.get("client_id", "")).encode()).decode()
         except Exception:  # noqa: BLE001 - bad handshake, close politely
-            print("Failed to decrypt WebSocket client registration")
+            server_console.say("Failed to decrypt WebSocket client registration")
             self._reject(conn, CLOSE_BAD_IDENTITY, "cannot decrypt client identity")
             return None
 
@@ -591,7 +592,9 @@ class WebSocketServer:
             self._connections.add(conn)
             self._sessions[session_id] = conn
         account, hostname = self.session_mgr.get_client_parts(session_id)
-        print(f"WebSocket client connected: {account}@{hostname} (session {session_id})")
+        server_console.say(
+            f"WebSocket client connected: {account}@{hostname} (session {session_id})"
+        )
         if self.activity_log:
             self.activity_log.log_event("ws_connect", f"session_id={session_id}", session_id)
         try:
@@ -628,12 +631,12 @@ class WebSocketServer:
         try:
             text = self.cipher.decrypt(str(message.get(key, "")).encode()).decode()
         except Exception:  # noqa: BLE001 - wrong key or corrupt token
-            print("Failed to decrypt WebSocket response")
+            server_console.say("Failed to decrypt WebSocket response")
             return
 
         # A frame is proof of life, but the loop's recv timeout already refreshes
         # liveness every command_poll_interval, so nothing extra is needed here.
-        print(text)
+        server_console.say(text)
         if kind == "cwd":
             # Same two effects as the `/title` POST: move the operator's prompt
             # and give the `cd` its row.
@@ -674,6 +677,6 @@ class WebSocketServer:
                 # last_seen and queued commands) and re-activate the newest live
                 # session, so a WS kill cannot leave a dead id behind.
                 self.session_mgr.kill_session(session_id, reason="client kill")
-                print(f"{account}@{hostname} has been killed.")
+                server_console.say(f"{account}@{hostname} has been killed.")
                 return False
         return True

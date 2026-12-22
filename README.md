@@ -281,7 +281,7 @@ change rather than something to land half-done.
 ```
 c2/
   client/          Beacon loop, command dispatch, shell, PTY session
-  server/          HTTP handler, session state, listener + operator console
+  server/          HTTP handler, session state, serialised console output, listener + operator console
   crypto/          Fernet cipher factory (create_cipher)
   logging/         SQLite activity log (sessions / commands / events)
   modules/         18 functional modules (17 expose run) + loader.py
@@ -395,7 +395,13 @@ is built versus planned.
 
 ### Known gaps
 
-- The operator console is line-at-a-time, so implant output can interleave with typing.
+- The operator console is line-at-a-time. Implant output can no longer interleave with
+  typing or with another message — everything the operator sees goes through one
+  serialised writer, so a message always starts on a clean line and the prompt is
+  redrawn under it — but characters already typed are not redrawn, so the half-typed
+  line's *display* is cleared by an out-of-band message. Enter still submits all of it.
+  Restoring the typed text needs raw-mode line editing per platform; see
+  `FEATURE_ROADMAP.md` → Fixed #17.
 - Each client start is a new session, so a restart needs `sessions` → `use <new id>`
   (or `prune` to clear the dead ones, or `server.auto_switch_on_new_session: true` to
   follow the newest implant automatically).
