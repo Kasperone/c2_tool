@@ -4,6 +4,8 @@
 #
 #    pip-compile --extra=dev --output-file=requirements.lock.txt --strip-extras pyproject.toml
 #
+ast-serialize==0.13.1
+    # via mypy
 certifi==2026.11.20
     # via requests
 cffi==2.1.1
@@ -18,8 +20,18 @@ idna==3.22
     # via requests
 iniconfig==2.3.1
     # via pytest
+librt==0.17.0
+    # via mypy
+mypy==2.5.0
+    # via c2-tool (pyproject.toml)
+mypy-extensions==1.2.0
+    # via
+    #   librt
+    #   mypy
 packaging==26.4
     # via pytest
+pathspec==1.1.1
+    # via mypy
 pluggy==1.7.0
     # via pytest
 pycparser==3.11
@@ -41,10 +53,12 @@ ruff==0.17.7
 tomli==2.5.0
     # via
     #   c2-tool (pyproject.toml)
+    #   mypy
     #   pytest
 typing-extensions==4.16.0
     # via
     #   cryptography
     #   exceptiongroup
+    #   mypy
 urllib3==2.8.0
     # via requests

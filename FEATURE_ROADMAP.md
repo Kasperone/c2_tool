@@ -168,8 +168,10 @@ each `client …` prefix hands to its module.
      dependency list, which made that the path every stock install took. The fallback
      now writes a real BMP (`encode_bmp()`, `b"BM"` + `BITMAPFILEHEADER` +
      `BITMAPINFOHEADER`) and returns a `.bmp` path, so the name matches the content.
-   `mypy --ignore-missing-imports` still finds ~60 issues, so a type checker remains a
-   follow-up and the docs no longer claim CI proves the annotations.
+   `mypy` now runs in CI against a checked-in baseline
+   (`mypy_baseline.txt`, checked by `scripts/mypy_baseline.py`), so a new type error
+   fails the build while the known ones do not block. The count is owned by the file,
+   not by this paragraph; see Fixed #14.
 7. ~~**Two implementations shipped side by side.**~~ **Fixed.** `c2_server.py`,
    `c2_client.py`, `settings.py` and the root `encryption.py` moved to `legacy/` with a
    `legacy/README.md` explaining they are reference material. The root no longer
@@ -248,6 +250,25 @@ each `client …` prefix hands to its module.
     necessary. The function and its now-unused `base64` import are gone; `ruff` confirmed
     the import was unreferenced once the function left. Same reasoning as Fixed #12 —
     deleting is reversible, a half-wired second path is not.
+14. ~~**The "~60 mypy findings" claim was unverifiable prose, and nothing gated the
+    annotations.**~~ **Fixed in #79.** `mypy` now runs in CI as a **baseline gate**
+    rather than a clean run: `mypy_baseline.txt` lists the known findings and
+    `python scripts/mypy_baseline.py --check` fails on a finding that is not in it
+    *and* on an entry that no longer reproduces, so the file cannot rot and each fix
+    ratchets it down. That command prints the current count; no file restates it.
+    **The number was never stable enough to put in prose.** The issue measured 93
+    errors in 21 files on `8f56603`; that exact figure does not reproduce there today
+    — mypy 2.5.0 reports 84 and the 1.8–1.11 series reports 87–89 — because a
+    release can reword a message or start checking something new. The count also
+    moves with the target and with which extras are installed: `websockets` alone
+    adds about forty findings, and `win32` versus `darwin` differ by seven. So
+    `[tool.mypy]` pins `no_site_packages`, `python_version = "3.10"` and
+    `platform = "linux"`, and `mypy` is pinned exactly in `[dev]`. Every "~60" in
+    `AGENTS.md`, `README.md`, `CONTRIBUTING.md` and this file is gone.
+    **One real finding fixed on the way:** `capture_screenshot()` was annotated
+    `output_path: str` while both call sites pass `str | None` — the bug the issue
+    called out as not cosmetic. It now reads `str | None`, which is what it always
+    did.
 
 ---
 
@@ -268,8 +289,12 @@ each `client …` prefix hands to its module.
 3. **`browser_cookies` does not decrypt on Linux or macOS.** The Windows path uses DPAPI;
    the Linux path now says so explicitly instead of looking up a keyring secret and
    discarding it. Cookie values come back base64-encoded.
-4. **No type checker in CI.** `mypy --ignore-missing-imports` reports about sixty
-   findings, mostly the handler's class-attribute assignments and `Config` unions.
+4. ~~**No type checker in CI.**~~ **Fixed in #79.** `mypy` runs against a checked-in
+   baseline (`mypy_baseline.txt`), so a new error fails the build while the known ones
+   do not block, and fixing one deletes its line. The clusters the issue named — the
+   handler's class-attribute assignments and the `Config` unions — are still the first
+   worth carving out. See Fixed #14 for why the count depends on the target and the
+   installed extras, and for the command that prints it.
 
 ---
 
@@ -299,8 +324,8 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 589 tests, ~21 s, hermetic (no network, no root); 33 skip without the optional extras |
-| CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, a `websocket-floor` job that pins `websockets` to the exact floor `pyproject.toml` declares (and proves the newest release below it is refused), plus a loopback smoke test that asserts a session registers and a command round-trips. No type checker yet: `mypy --ignore-missing-imports` still finds ~60 issues |
+| `tests/` | 605 tests, ~21 s, hermetic (no network, no root); 33 skip without the optional extras |
+| CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, a `mypy` job that compares the tree against `mypy_baseline.txt` on 3.10 (new findings fail, known ones do not), a `websocket-floor` job that pins `websockets` to the exact floor `pyproject.toml` declares (and proves the newest release below it is refused), plus a loopback smoke test that asserts a session registers and a command round-trips |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[clipboard]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]` and `[all]` (every runtime extra); console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |
 | Contributor guide | `CONTRIBUTING.md` — setup, test commands, conventions, commit-identity rule |

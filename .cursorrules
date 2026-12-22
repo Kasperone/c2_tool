@@ -79,11 +79,17 @@ educational use only.
   `AGENTS.md` → Commit Identity for the detail
 
 ## Testing
-- `tests/` holds the suite (589 tests, ~21 s, hermetic — no network, no root). Run
+- `tests/` holds the suite (605 tests, ~21 s, hermetic — no network, no root). Run
   `python3 -m pytest -q`; the tests that need an optional extra skip rather than fail, so
   a bare install reports 33 skips. A loopback run still matters for what unit tests cannot
   see. Locally: `python3 run_server.py --port 8080` then
   `python3 run_client.py --host 127.0.0.1 --port 8080 --sleep 1`
+- Type checking is a baseline gate, not a clean run:
+  `python scripts/mypy_baseline.py --check` compares mypy's output to
+  `mypy_baseline.txt` and fails on a finding that is not listed there (or on an entry
+  that no longer reproduces). `mypy` is pinned in `[dev]`; `[tool.mypy]` pins
+  `no_site_packages`, `python_version` and `platform` so the result does not depend on
+  the installed extras or the runner. Regenerate with `--update` and read the diff.
 - Default port is 8080 — non-privileged, so no root needed. Both sides can run on one
   machine
 - Client and server must share the same `encryption.key` and the same `--profile`;
