@@ -67,8 +67,3 @@ http:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
       Content-Type: "application/x-www-form-urlencoded"
     post_key: "cwd"
-
-# Data hiding (embed C2 data in legitimate-looking fields)
-data:
-  hide_in_headers: false  # If true, hide data in custom headers instead of URL/body
-  hide_in_cookies: false  # If true, hide data in Cookie header

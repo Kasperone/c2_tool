@@ -357,7 +357,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 
 ```bash
 pip install -r requirements.lock.txt           # exact pins; or -e ".[dev]" for loose
-python -m pytest -q                            # 620 tests, ~21s (33 skip without the optional extras)
+python -m pytest -q                            # 625 tests, ~21s (33 skip without the optional extras)
 python -m ruff check .                         # pyflakes + E9: real defects only
 python scripts/mypy_baseline.py --check        # type check against the checked-in baseline
 python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py

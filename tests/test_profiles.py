@@ -1,5 +1,7 @@
 """URI building, header rotation and profile loading."""
 
+import pathlib
+
 import pytest
 
 from config import ConfigError, load_config
@@ -9,6 +11,8 @@ from config.profile_handler import (
     load_profile,
     resolve_profile_name,
 )
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 class TestBuildUriWithoutProfile:
@@ -94,3 +98,42 @@ class TestProfileFiles:
         assert "http" in profile
         for request_type in ("request", "file_request", "file_upload", "response", "cwd_response"):
             assert profile["http"][request_type]["uri_pattern"]
+
+
+class TestProfileDataBlockStaysRemoved:
+    """#82: the `data:` block was two keys nothing read, so it was deleted.
+
+    It sat in `jquery_cdn.yaml`, the file `README.md` tells a reader to copy, and
+    promised header/Cookie data hiding that no code implemented. A reader cannot
+    tell a working knob from a decorative one, which is why this is pinned rather
+    than merely removed — the keys are the kind that come back by reflex.
+    """
+
+    KEYS = ("hide_in_headers", "hide_in_cookies")
+    PROFILES = sorted(p.stem for p in (REPO_ROOT / "config" / "profiles").glob("*.yaml"))
+
+    @pytest.mark.parametrize("name", PROFILES)
+    def test_no_bundled_profile_has_a_data_block(self, name):
+        assert "data" not in load_profile(name)
+
+    @pytest.mark.parametrize("name", PROFILES)
+    def test_the_keys_appear_nowhere_in_the_yaml(self, name):
+        """A re-add must fail wherever it lands, not only under a `data:` section."""
+        text = (REPO_ROOT / "config" / "profiles" / f"{name}.yaml").read_text(encoding="utf-8")
+        assert not [k for k in self.KEYS if k in text]
+
+    def test_no_shipping_module_reads_the_keys(self):
+        """If someone wires it up later, that must arrive with a real test, not a key.
+
+        Scoped to the shipping tree (`c2/`, `config/`, the entry points) — this test
+        has to name the keys to look for them, so including `tests/` would match itself.
+        """
+        shipping = [p for sub in ("c2", "config", "payloads") for p in (REPO_ROOT / sub).rglob("*.py")]
+        shipping += [REPO_ROOT / n for n in ("run_server.py", "run_client.py", "generate_payload.py")]
+        offenders = []
+        for path in shipping:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            hit = [k for k in self.KEYS if k in text]
+            if hit:
+                offenders.append(f"{path}: {hit}")
+        assert not offenders, offenders

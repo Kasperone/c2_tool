@@ -79,7 +79,7 @@ educational use only.
   `AGENTS.md` → Commit Identity for the detail
 
 ## Testing
-- `tests/` holds the suite (620 tests, ~21 s, hermetic — no network, no root). Run
+- `tests/` holds the suite (625 tests, ~21 s, hermetic — no network, no root). Run
   `python3 -m pytest -q`; the tests that need an optional extra skip rather than fail, so
   a bare install reports 33 skips. A loopback run still matters for what unit tests cannot
   see. Locally: `python3 run_server.py --port 8080` then
@@ -104,8 +104,12 @@ educational use only.
 - Modify `c2/crypto/encryption.py` except to fix a real defect — it is the security core
 - Add features to the scripts in `legacy/` — they are archived for reading, not
   maintained
-- Treat the profile `data:` YAML block as a working feature — nothing reads it at
-  runtime yet. `mtls:` and `transport:` **are** read now (see `c2/transport/mtls.py`
-  and `c2/transport/selection.py`), so do not "helpfully" delete them as dead config.
+- Re-add a profile `data:` block (`hide_in_headers` / `hide_in_cookies`). It was
+  deleted in #82 because nothing read it and a payload-sized header is not a viable
+  carrier (stdlib caps a header line at 64 KiB; Fernet expands 1.33x). See
+  `FEATURE_ROADMAP.md` → Fixed #15.
 - Re-add a `domain_fronting:` block. It was removed in #67 because nothing read it and
   no honest test exists without a CDN you control; see `FEATURE_ROADMAP.md` → Fixed #12.
+
+`mtls:` and `transport:` **are** read (see `c2/transport/mtls.py` and
+`c2/transport/selection.py`), so do not "helpfully" delete them as dead config.
