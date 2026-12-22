@@ -73,7 +73,7 @@ that job is where it shows.
 ## Before you open a PR
 
 ```bash
-python -m pytest -q                      # must pass; currently 622 tests, ~21s (33 skip without the optional extras)
+python -m pytest -q                      # must pass; 692 tests, ~9s bare (33 skip) or ~22s with extras
 python -m pytest --cov                   # the same suite plus coverage; the floor in pyproject.toml is enforced
 python -m ruff check .                   # must pass; pyflakes + E9, real defects only
 python scripts/mypy_baseline.py --check  # must pass; type checks against the checked-in baseline
