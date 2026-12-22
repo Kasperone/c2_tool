@@ -44,4 +44,4 @@ requirement. Python puts the script's own directory on `sys.path`, so
 `python3 legacy/c2_server.py` from the repository root resolves the sibling imports
 fine; the two files import each other by bare module name, so keep them side by side.
 
-Do not add features here. If you want to change behaviour, change the package.
+Behaviour changes belong in the package under `c2/`; this copy is frozen as a reference.

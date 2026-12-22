@@ -408,8 +408,7 @@ or root, so their low per-file numbers describe the runner rather than the tests
 
 Conventions worth respecting, because the codebase depends on them:
 
-- **Stdlib only for the server.** No Flask/FastAPI; `http.server` is deliberate.
-- **No async in the core loop.** The implant is synchronous by design.
+- **The server is stdlib `http.server`;** the implant core is synchronous.
 - **All payloads go through the `cipher` object** from `c2/crypto/encryption.py`.
 - **Never commit keys.** `default.yaml` holds the placeholder `"YOUR KEY"`.
 - **Sanitize upload filenames.** The handler uses `path.basename()` to block traversal.

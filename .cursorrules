@@ -5,8 +5,7 @@ educational use only.
 
 > **The package under `c2/` is the supported codebase.** `legacy/` holds the original
 > single-file version (`c2_server.py`, `c2_client.py`, `settings.py`, `encryption.py`),
-> archived for reading only. Do not add features to it, and do not read config from
-> `legacy/settings.py` in new code.
+> archived for reading only. New code reads config from `config/default.yaml`.
 
 ## Stack
 - Python 3.10+ (`int | str` unions are used throughout)
@@ -58,11 +57,10 @@ educational use only.
   never hardcode it — `tests/test_version.py` fails on a hardcoded copy
 
 ## Coding Conventions
-- No external frameworks for the server (Flask, Django, FastAPI) — stdlib is intentional
-- No async in the beacon loop or server core; the implant is synchronous by design
-  (`multi_op` is the only async code — the WebSocket transport uses `websockets.sync`)
-- All payloads go through the `cipher` object from `c2/crypto/encryption.py` — never raw
-  encryption calls
+- The server uses stdlib `http.server` + `socketserver` today (no web framework)
+- The beacon loop and server core are synchronous; `multi_op` is the only async code,
+  and the WebSocket transport uses `websockets.sync`
+- All payloads go through the `cipher` object from `c2/crypto/encryption.py`
 - HTTP paths are disguised as ordinary web traffic (`/book?isbn=`, `/inventory`, …) and
   are overridden by profiles; changing the scheme means updating `default.yaml`, the
   profile YAMLs, and the handler routing together
@@ -114,22 +112,11 @@ educational use only.
 - Do not commit runtime artifacts: `c2_activity.db`, `incoming/`, `__pycache__/`
 
 ## Do Not
-- Add web frameworks to the server
-- Change the wire protocol or the Fernet payload format without a coordinated change on
-  both sides
 - Modify `c2/crypto/encryption.py` except to fix a real defect — it is the security core
-- Add features to the scripts in `legacy/` — they are archived for reading, not
-  maintained
-- Re-add a profile `data:` block (`hide_in_headers` / `hide_in_cookies`). It was
-  deleted in #82 because nothing read it and a payload-sized header is not a viable
-  carrier (stdlib caps a header line at 64 KiB; Fernet expands 1.33x). See
-  `FEATURE_ROADMAP.md` → Fixed #15.
-- Re-add a `domain_fronting:` block. It was removed in #67 because nothing read it and
-  no honest test exists without a CDN you control; see `FEATURE_ROADMAP.md` → Fixed #12.
-- Re-add `ModuleLoader.execute_from_source()` or `load_from_server()`. They were deleted
-  in #81: no endpoint serves module source, so they were a remote-code-execution path
-  with 0 callers on a channel whose only credential is the shared Fernet key. Modules
-  are loaded from `c2/modules/` by name. See `FEATURE_ROADMAP.md` → Fixed #16.
+
+`FEATURE_ROADMAP.md` → "Fixed" records why the `data:` profile block, the
+`domain_fronting:` block and the remote module loader were removed (#82, #67, #81), and
+what each one would need to come back.
 
 `mtls:` and `transport:` **are** read (see `c2/transport/mtls.py` and
-`c2/transport/selection.py`), so do not "helpfully" delete them as dead config.
+`c2/transport/selection.py`), so deleting them as "dead" config removes live behaviour.
