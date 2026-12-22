@@ -51,7 +51,11 @@ educational use only.
 - `c2/modules/` — 18 modules. 17 expose `run(args) -> str`; `persistence.py` is called
   by `client persist` instead; `loader.py` is the importer
 - `c2/transport/` — `mtls.py`, `selection.py`, `socks_proxy.py`, `websocket.py`
-- `run_server.py`, `run_client.py`, `generate_payload.py` — CLI entry points (argparse)
+- `c2/version.py` — `get_version()` / `version_label()`; the only version resolver
+- `run_server.py`, `run_client.py`, `generate_payload.py` — CLI entry points (argparse).
+  All three take `--version` (and so do the `c2-*` console scripts); the number comes
+  from `importlib.metadata.version("c2-tool")` with `"unknown"` when not installed, so
+  never hardcode it — `tests/test_version.py` fails on a hardcoded copy
 
 ## Coding Conventions
 - No external frameworks for the server (Flask, Django, FastAPI) — stdlib is intentional

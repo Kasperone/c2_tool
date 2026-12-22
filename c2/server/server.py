@@ -18,6 +18,7 @@ from c2.transport.selection import (
     websocket_path,
     websocket_port,
 )
+from c2.version import version_label
 
 try:
     from inputimeout import TimeoutOccurred, inputimeout
@@ -125,7 +126,8 @@ def run_server(
     bound_host, bound_port = httpd.server_address[:2]
     suffix = ", mutual TLS required" if ssl_context else ""
     console.say(
-        f"C2 server listening on {bound_host or '0.0.0.0'}:{bound_port} ({scheme}{suffix})"
+        f"C2 server listening on {bound_host or '0.0.0.0'}:{bound_port} "
+        f"({scheme}{suffix}) - {version_label()}"
     )
     if operator is not None:
         console.say(f"Operator console authenticated as {operator}")

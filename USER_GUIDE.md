@@ -104,9 +104,14 @@ For testing, you can run the Python client directly.
 
 ```bash
 python run_server.py --help
+python run_server.py --version    # c2-tool 0.1.0, or "c2-tool unknown" from a plain checkout
 ```
 
-If this runs without errors, your environment is ready.
+If this runs without errors, your environment is ready. `--version` works on all three
+entry points (`run_server.py`, `run_client.py`, `generate_payload.py`) and on the
+`c2-server` / `c2-client` / `c2-payload` console scripts; it prints and exits 0 without
+reading a config or binding a port, so it is also the quickest way to tell which build
+is running when you file a bug report.
 
 ---
 
@@ -128,7 +133,8 @@ c2_tool/
 │   ├── transport/            <-- mTLS, SOCKS proxy, WebSocket
 │   ├── modules/              <-- Post-exploitation modules
 │   ├── crypto/               <-- Encryption
-│   └── logging/              <-- SQLite activity log
+│   ├── logging/              <-- SQLite activity log
+│   └── version.py            <-- --version, read from the installed metadata
 │
 ├── payloads/
 │   └── generator.py          <-- Payload compiler
@@ -217,7 +223,7 @@ C2_CONFIG=config.yaml python run_server.py
 You will see:
 
 ```
-C2 server listening on 0.0.0.0:8080
+C2 server listening on 0.0.0.0:8080 (http) - c2-tool 0.1.0
 Activity logging to c2_activity.db
 operator@server:~$
 ```
@@ -367,7 +373,7 @@ python run_server.py
 
 Output:
 ```
-C2 server listening on 0.0.0.0:8080
+C2 server listening on 0.0.0.0:8080 (http) - c2-tool 0.1.0
 operator@server:~$
 ```
 

@@ -75,6 +75,7 @@ from urllib.parse import urlsplit
 from config import ConfigError
 from c2.crypto.encryption import create_cipher
 from c2.server import console as server_console
+from c2.version import version_label
 
 WEBSOCKETS_MISSING = (
     "the websocket transport needs the `websockets` package, which is an optional "
@@ -255,7 +256,8 @@ class WebSocketClient:
                 return False
             self._warned_outage = False
             print(
-                f"connected to {self.url} over websocket (session {self.session_id})",
+                f"connected to {self.url} over websocket (session {self.session_id}, "
+                f"{version_label()})",
                 flush=True,
             )
             return True

@@ -7,10 +7,11 @@ import argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from config import load_config
+from c2.version import version_label
 from payloads.generator import generate_payload, generate_ps_stager
 
 
-def main():
+def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(description="Generate C2 payload")
     parser.add_argument("-c", "--config", default=None, help="Config file path")
     parser.add_argument(
@@ -27,7 +28,9 @@ def main():
         "--ps-shellcode", action="store_true", dest="ps_shellcode_deprecated",
         help="Deprecated alias for --ps-stager (this never generated shellcode)"
     )
-    args = parser.parse_args()
+    parser.add_argument("--version", action="version", version=version_label(),
+                        help="print the c2-tool version and exit")
+    args = parser.parse_args(argv)
 
     if args.ps_shellcode_deprecated and not args.ps_stager:
         print(
