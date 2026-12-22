@@ -114,7 +114,28 @@ jobs:
         # Catches syntax errors in files no test imports yet.
         run: python -m compileall -q c2 config payloads legacy run_server.py run_client.py generate_payload.py
 
+      - name: Run tests with coverage
+        # Coverage is measured on the 3.12 leg only, so `fail_under` has one number to
+        # compare against rather than two. `--cov` with no value reads
+        # `[tool.coverage.run]` in pyproject.toml, and
+        # `[tool.coverage.report].fail_under` is the gate: below it, pytest exits
+        # non-zero and this step fails. `markdown-append` puts the per-file table in
+        # the job summary, so the number is readable without opening the log.
+        if: matrix.python == '3.12'
+        run: |
+          {
+            echo "## Coverage (\`c2/\` + \`config/\`, python ${{ matrix.python }})"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          python -m pytest -q --cov \
+            --cov-report=term-missing \
+            --cov-report=markdown-append:"$GITHUB_STEP_SUMMARY"
+
       - name: Run tests
+        # The 3.10 leg runs the same suite with the plain invocation. That is not just
+        # the floor check: it is the proof that measuring coverage does not change what
+        # the suite does, because this leg passes without a single coverage hook.
+        if: matrix.python != '3.12'
         run: python -m pytest -q
 
       - name: Packaging and lockfile checks must run, not skip

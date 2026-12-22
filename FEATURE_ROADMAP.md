@@ -350,6 +350,32 @@ each `client …` prefix hands to its module.
     print `c2-tool unknown` with the distribution metadata removed, and a loopback
     run showed the label on both banners.
 
+19. ~~**No coverage measurement, so "579 tests" said nothing about what is exercised.**~~
+    **Fixed in #80.** `pytest-cov` is in `[dev]` and the lock, and
+    `python -m pytest --cov` measures `c2/` and `config/` with the missing line
+    ranges, locally and on CI. The tree measures **48.0%**, and
+    `[tool.coverage.report].fail_under = 47.7` makes a drop fail the build — a
+    ratchet, not a target. The scope lives in `[tool.coverage.run]` so a bare `--cov`
+    is the whole command, and the 3.12 CI leg appends the per-file table to the job
+    summary, so the number is visible on a PR without opening a log. The 3.10 leg
+    deliberately runs without `--cov`: it proves the suite passes on the floor with
+    no coverage installed, and therefore that measuring coverage changes nothing
+    about what the tests do. **The issue's suggested "report first, decide on a gate
+    later" is honoured in the config rather than by waiting:** the baseline was read
+    and the floor set in the same change. **The floor is 0.3 under the measurement,
+    not 0.07, because the measurement is host-dependent:** six statements in
+    `portscan` (whether `connect_ex` raises or returns) and `privesc_detect` (whether
+    `/var/run/docker.sock` exists) depend on the machine, and readings have come back
+    0.13 points apart. A floor inside that band would answer "which runner is this"
+    instead of "did coverage drop", so the gate sits below it and still trips on
+    anything as large as a module losing its tests. **The floor has already ratcheted
+    once:** it was 46.8 against a 47.07% tree and moved to 47.7 when #99 added
+    `c2/version.py` and the total rose to 47.96%. A floor left behind stops
+    ratcheting. The gate is on the **total**, not per file, because `screenshot`,
+    `keylogger`, `webcam_capture` and `browser_cookies` are gated on Windows, macOS or
+    root and their numbers describe the runner; the docs say so, so the next person
+    does not "fix" one by deleting its tests.
+
 ---
 
 ## Known defects still open
@@ -405,7 +431,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 | Thing | State |
 |---|---|
 | `tests/` | 622 tests, ~21 s, hermetic (no network, no root); 33 skip without the optional extras |
-| CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, a `mypy` job that compares the tree against `mypy_baseline.txt` on 3.10 (new findings fail, known ones do not), a `websocket-floor` job that pins `websockets` to the exact floor `pyproject.toml` declares (and proves the newest release below it is refused), plus a loopback smoke test that asserts a session registers and a command round-trips |
+| CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12 (3.12 also measures coverage against the `fail_under` floor and writes the table to the job summary), `compileall`, a `mypy` job that compares the tree against `mypy_baseline.txt` on 3.10 (new findings fail, known ones do not), a `websocket-floor` job that pins `websockets` to the exact floor `pyproject.toml` declares (and proves the newest release below it is refused), plus a loopback smoke test that asserts a session registers and a command round-trips |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[clipboard]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]` and `[all]` (every runtime extra); console scripts `c2-server`, `c2-client`, `c2-payload`. All six commands take `--version`, read from the installed distribution metadata (Fixed #18) |
 | Licence | `LICENSE` — MIT |
 | Contributor guide | `CONTRIBUTING.md` — setup, test commands, conventions, commit-identity rule |

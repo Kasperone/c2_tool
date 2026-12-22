@@ -11,6 +11,8 @@ build/
 # Test tooling
 .pytest_cache/
 .coverage
+.coverage.*
+coverage.xml
 htmlcov/
 
 # Virtual environment
