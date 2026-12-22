@@ -204,7 +204,7 @@ python3 run_server.py --port 8080
 ```
 
 ```
-C2 server listening on 0.0.0.0:8080
+C2 server listening on 0.0.0.0:8080 (http) - c2-tool 0.1.0
 Activity logging to c2_activity.db
 Operator console: type 'help' for commands; anything else is queued for the active implant.
 operator@server:~$
@@ -218,7 +218,7 @@ python3 run_client.py --host 127.0.0.1 --port 8080 --sleep 2
 
 ```
 C2 client beaconing to http://127.0.0.1:8080 every ~2.0s (id you@host@1700000000.0). Press Ctrl-C to stop.
-connected to http://127.0.0.1:8080 (polling every ~2.0s)
+connected to http://127.0.0.1:8080 (polling every ~2.0s, c2-tool 0.1.0)
 ```
 
 ### 3. Drive it from the server console
@@ -240,6 +240,21 @@ Both CLIs take `-c/--config PATH` (or a positional path), `--host`, `--port`, an
 is `--config` → `$C2_CONFIG` → `./config.yaml` → the bundled `config/default.yaml`, and a
 path you name explicitly must exist — a typo fails with
 `error: config file not found: …` instead of silently loading something else.
+
+All three entry points (`run_server.py`, `run_client.py`, `generate_payload.py`, and the
+`c2-server` / `c2-client` / `c2-payload` console scripts) take `--version`. It prints
+`c2-tool <version>` and exits 0 without reading the config or binding a port, so it is
+safe to ask before anything is running:
+
+```bash
+python3 run_server.py --version     # c2-tool 0.1.0
+```
+
+The number is read back from the installed distribution metadata
+(`importlib.metadata.version("c2-tool")`), so `pyproject.toml` stays the only file that
+names it and a bump cannot leave a stale string behind. A checkout that was never
+installed — and a PyInstaller payload, which bundles no `.dist-info` — reports
+`c2-tool unknown` instead of failing.
 
 ### Operator authentication
 

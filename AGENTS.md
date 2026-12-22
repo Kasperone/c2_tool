@@ -55,8 +55,9 @@ c2_tool/
 │   │   └── activity_report.py  # Session stats, command reports, timeline export
 │   ├── crypto/
 │   │   └── encryption.py     # create_cipher() — Fernet factory
-│   └── logging/
-│       └── activity_log.py   # ActivityLog: SQLite sessions/commands/events
+│   ├── logging/
+│   │   └── activity_log.py   # ActivityLog: SQLite sessions/commands/events
+│   └── version.py            # get_version()/version_label() — --version, read from metadata
 ├── payloads/
 │   └── generator.py          # PyInstaller wrapper + PowerShell stager
 ├── run_server.py             # Server entry point
@@ -225,6 +226,30 @@ matter which directory each process was started from.
   afterthought to this.
 - Default `false` on purpose: the two-terminal loopback walkthrough in `README.md` must
   keep working with no token.
+
+## Version Reporting
+
+`c2/version.py` is the only place the version is resolved, and `pyproject.toml` is the
+only file that names it.
+
+- `get_version()` calls `importlib.metadata.version("c2-tool")` and returns
+  `"unknown"` when the distribution is not installed — a checkout run without
+  `pip install -e .`, and a PyInstaller payload, which bundles no `.dist-info`. Only
+  `PackageNotFoundError` is swallowed; any other metadata failure is a real defect.
+- `version_label()` formats `c2-tool <version>` for the banners.
+- `--version` is wired on all three entry points and on the `c2-server` / `c2-client` /
+  `c2-payload` console scripts (`action="version"`), so it prints and exits 0 during
+  argument parsing, before the config is read or a port is bound.
+- The server's listen line and the client's "connected to …" line (HTTP and WebSocket
+  alike) carry the label, so a bug report can name the build.
+- Do not hardcode the number anywhere: `tests/test_version.py` greps the shipping tree
+  for the string `pyproject.toml` declares and fails on a hit. It also pins the
+  `unknown` fallback through a patched metadata lookup, so the test needs nothing
+  installed.
+
+There is deliberately no `protocol` constant. The wire format is the Fernet envelope on
+the existing paths; recording a version for it is a change to both sides, not a
+bookkeeping edit (see "Do Not" in `.cursorrules`).
 
 ## Malleable Profiles
 

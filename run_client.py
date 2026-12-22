@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from config import DEFAULT_PORT, ConfigError, load_config
 from c2.client.client import run_client
+from c2.version import version_label
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -27,6 +28,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="malleable profile name from config/profiles/ (overrides $C2_PROFILE)")
     parser.add_argument("--sleep", type=float, default=None, metavar="SECONDS",
                         help="beacon interval override (default: beacon.sleep_seconds)")
+    parser.add_argument("--version", action="version", version=version_label(),
+                        help="print the c2-tool version and exit")
     args = parser.parse_args(argv)
     if args.config is not None and args.config_path is not None and args.config != args.config_path:
         parser.error("give the config path either positionally or with -c/--config, not both")

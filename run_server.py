@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from config import DEFAULT_PORT, ConfigError, load_config
 from c2.server.server import run_server
+from c2.version import version_label
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -31,6 +32,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--token", default=None,
                         help="operator token for this console session when operator_auth.enabled is true "
                              "(otherwise $C2_OPERATOR_TOKEN, or an interactive prompt)")
+    parser.add_argument("--version", action="version", version=version_label(),
+                        help="print the c2-tool version and exit")
     args = parser.parse_args(argv)
     if args.config is not None and args.config_path is not None and args.config != args.config_path:
         parser.error("give the config path either positionally or with -c/--config, not both")

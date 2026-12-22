@@ -25,6 +25,7 @@ from config.profile_handler import (
     load_profile,
     resolve_profile_name,
 )
+from c2.version import version_label
 
 # Module-level SOCKS proxy instance (shared across beacon iterations)
 _socks_proxy = None
@@ -246,7 +247,11 @@ def run_client(
             )
             if not connected:
                 connected = True
-                print(f"connected to {base_url} (polling every ~{beacon.sleep_seconds}s)", flush=True)
+                print(
+                    f"connected to {base_url} (polling every ~{beacon.sleep_seconds}s, "
+                    f"{version_label()})",
+                    flush=True,
+                )
             if resp.status_code == 400 and not warned_bad_key:
                 warned_bad_key = True
                 print(

@@ -333,6 +333,23 @@ each `client …` prefix hands to its module.
     shipping module mentions either removed name, and the client's AST uses only
     `loader.execute`. All three were verified against a deliberate re-add.
 
+18. ~~**No entry point reports its version.**~~ **Fixed in #87.** `pyproject.toml`
+    declared `version = "0.1.0"` and nothing read it, so a bug report could not name
+    the build and `pip show` was the only place the number appeared. `--version` now
+    works on `run_server.py`, `run_client.py`, `generate_payload.py` and the
+    `c2-server` / `c2-client` / `c2-payload` console scripts, printing
+    `c2-tool <version>` and exiting 0 before the config is read or a port is bound.
+    The number comes from `importlib.metadata.version("c2-tool")`, so it is the
+    installed metadata rather than a second copy that could drift; a checkout that was
+    never installed, and a PyInstaller payload (which bundles no `.dist-info`), report
+    `c2-tool unknown` rather than raising `PackageNotFoundError`. The server's listen
+    line and the client's "connected to …" line — HTTP and WebSocket both — carry the
+    label, which is where an operator looks. No `protocol` constant was invented: the
+    wire format is unchanged, and naming a protocol version is a change to both sides.
+    Verified live: all six commands print `c2-tool 0.1.0` and exit 0, the same three
+    print `c2-tool unknown` with the distribution metadata removed, and a loopback
+    run showed the label on both banners.
+
 ---
 
 ## Known defects still open
@@ -389,7 +406,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 |---|---|
 | `tests/` | 622 tests, ~21 s, hermetic (no network, no root); 33 skip without the optional extras |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, a `mypy` job that compares the tree against `mypy_baseline.txt` on 3.10 (new findings fail, known ones do not), a `websocket-floor` job that pins `websockets` to the exact floor `pyproject.toml` declares (and proves the newest release below it is refused), plus a loopback smoke test that asserts a session registers and a command round-trips |
-| Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[clipboard]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]` and `[all]` (every runtime extra); console scripts `c2-server`, `c2-client`, `c2-payload` |
+| Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[clipboard]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]` and `[all]` (every runtime extra); console scripts `c2-server`, `c2-client`, `c2-payload`. All six commands take `--version`, read from the installed distribution metadata (Fixed #18) |
 | Licence | `LICENSE` — MIT |
 | Contributor guide | `CONTRIBUTING.md` — setup, test commands, conventions, commit-identity rule |
 | Roadmap | this file, rewritten with verified wired/library-only/absent status |
