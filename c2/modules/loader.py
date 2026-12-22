@@ -1,11 +1,15 @@
 """Plugin/module system — dynamic loading and execution of capability modules.
-Modules are Python files that expose a `run(args: list[str]) -> str` function.
-They can be loaded from disk, downloaded from the server, or sent inline."""
+
+Modules are Python files in this directory that expose a
+`run(args: list[str]) -> str` function. They are loaded from disk by name; there
+is deliberately no path that runs source received over the wire. See
+`FEATURE_ROADMAP.md` → Fixed #16 for why the server-delivery entry points were
+deleted rather than wired.
+"""
 
 import importlib
 import importlib.util
 import os
-import tempfile
 import traceback
 from typing import Optional
 
@@ -60,49 +64,3 @@ class ModuleLoader:
             return module.run(args or [])
         except Exception:
             return f"Module execution error:\n{traceback.format_exc()}"
-
-    def execute_from_source(self, source: str, args: list[str] = None) -> str:
-        """Execute a module from raw Python source code (sent from server).
-        The source must define a `run(args)` function."""
-        temp_path = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="w", suffix=".py", delete=False, dir=tempfile.gettempdir()
-            ) as f:
-                f.write(source)
-                temp_path = f.name
-
-            spec = importlib.util.spec_from_file_location("_inline_module", temp_path)
-            if spec is None or spec.loader is None:
-                raise ImportError("Cannot load inline module spec")
-
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-
-            if not hasattr(module, "run"):
-                return "Inline module has no 'run(args)' function"
-
-            return module.run(args or [])
-
-        except Exception:
-            return f"Inline module error:\n{traceback.format_exc()}"
-        finally:
-            # The source can be arbitrary code: unlink even when it raises, or
-            # every failed inline module leaves a file in the temp directory.
-            if temp_path:
-                try:
-                    os.unlink(temp_path)
-                except OSError:
-                    pass
-
-    def load_from_server(self, module_name: str, server_callback=None) -> str:
-        """Request a module from the C2 server and execute it.
-        The server_callback function should return the module source code."""
-        if server_callback is None:
-            return "No server callback configured"
-
-        source = server_callback(module_name)
-        if not source:
-            return f"Module '{module_name}' not found on server"
-
-        return self.execute_from_source(source)

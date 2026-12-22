@@ -33,7 +33,7 @@ c2_tool/
 │   │   ├── socks_proxy.py    # SOCKS5 proxy (SOCKSProxy + Tunnel)
 │   │   └── websocket.py      # WebSocketClient + WebSocketServer (synchronous)
 │   ├── modules/
-│   │   ├── loader.py         # ModuleLoader: dynamic import + execute_from_source()
+│   │   ├── loader.py         # ModuleLoader: name-based import from this directory
 │   │   ├── portscan.py       # TCP connect scan, port ranges, service detection
 │   │   ├── credharvest.py    # Chrome/Edge creds, SSH keys, WiFi, shell history
 │   │   ├── screenshot.py     # Cross-platform capture (GDI, screencapture, scrot)
@@ -270,9 +270,13 @@ def run(args: list[str]) -> str:
     ...
 ```
 
-Two loading paths:
-1. **ModuleLoader.load_module(name)** — imports from `c2/modules/<name>.py`
-2. **ModuleLoader.execute_from_source(source)** — runs Python source sent by server
+One loading path: **`ModuleLoader.load_module(name)`** imports from
+`c2/modules/<name>.py`, and `ModuleLoader.execute(name, args)` wraps it. There is
+deliberately **no** path that runs source received over the wire — `execute_from_source()`
+and `load_from_server()` were deleted in #81 (see `FEATURE_ROADMAP.md` → Fixed #16)
+because no endpoint ever served module source, so they were arbitrary-code-execution
+surface with 0 callers. Do not re-add them without a design note that changes the
+trust model of the implant channel first.
 
 Built-in modules (18, plus the loader): portscan, credharvest, screenshot, keylogger,
 rportfwd, p2p_pivot, dns_tunnel, multi_op, persistence, enum_local, browser_cookies,

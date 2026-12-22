@@ -85,7 +85,7 @@ each `client …` prefix hands to its module.
 | 14 | P2P / pivot links | ✅ wired | `client p2p` → module owns its own sockets, separate from the beacon |
 | 15 | Multi-operator | 🔶 **standalone lab module** | `multi_op.py` runs its own aiohttp server with `OperatorAuth` SQLite. It imports neither `SessionManager` nor the activity log, so it is a second, separate server with its own sessions — not multi-operator on the real one. `server start` also blocks in `web.run_app()`, so it stalls the implant that issues it. Demoted deliberately: sharing state means a sync/async rewrite |
 | 16 | DNS tunnelling | ✅ wired | `client dns` → own listener inside the module, separate from the beacon |
-| 17 | **Dynamic module loading** (server → client) | 🔶 **library-only** | `execute_from_source()` exists with **0 callers**. The client loads modules from disk only. (It no longer leaks its temp file when the inline module raises.) |
+| 17 | **Dynamic module loading** (server → client) | ⬜ **deleted** | `execute_from_source()` and `load_from_server()` are gone (#81). Nothing ever supplied the server callback — no endpoint serves module source — so the pair was arbitrary-code-execution surface with 0 callers, on a channel whose only credential is the shared Fernet key. The client resolves modules from `c2/modules/` by name only. See Fixed #16 |
 | 18 | Operator authentication | 🔶 **console-only, opt-in** | `operator_auth.enabled: true` makes `run_server.py` require an operator token before the console starts (`--token` / `$C2_OPERATOR_TOKEN` / prompt), with tokens stored as SHA-256 digests in `operators.db`. The implant channel is deliberately **not** authenticated — a valid `encryption.key` remains its only credential, and the wire format is unchanged. Off by default so a loopback study setup needs no token |
 | 19 | Compiled implant (Go/Rust) | ⬜ absent | out of scope for this tree |
 | 20 | Kill date | ⬜ **absent** | no code |
@@ -288,6 +288,26 @@ each `client …` prefix hands to its module.
     Same reasoning as Fixed #12: deleting is reversible, a client-side path with no
     honest test is not.
 
+16. ~~**Dynamic module loading was a loader with no transport under it.**~~ **Deleted.**
+    `ModuleLoader` carried `execute_from_source(source, args)` — a temp file plus
+    `exec_module` — and `load_from_server(name, server_callback)`, which fed it source
+    fetched by that callback. Nothing ever supplied the callback: no endpoint serves
+    module source, so the pair had **0 callers** outside `loader.py` and a test file.
+    Both are gone, along with the `tempfile` import they alone needed; the loader now
+    exposes `list_modules()`, `load_module()` and `execute()` and nothing else.
+    **Why delete rather than wire:** the "feature" is arbitrary code execution on the
+    implant, delivered over a channel that authenticates with a shared Fernet key and
+    no operator identity (`operator_auth` covers the console only). Wiring it would
+    mean adding an endpoint that ships Python source to an implant, which is a change
+    to the trust model, not a small feature — the issue itself says it "deserves its
+    own design note first". Deleting is reversible (git history); a half-wired
+    remote-code path with no honest test is not, which is the same call Fixed #12 and
+    Fixed #13 made.
+    `tests/test_modules.py::TestRemoteModuleLoadingStaysRemoved` pins the removal three
+    ways: the loader's public surface is exactly the three name-based methods, no
+    shipping module mentions either removed name, and the client's AST uses only
+    `loader.execute`. All three were verified against a deliberate re-add.
+
 ---
 
 ## Known defects still open
@@ -342,7 +362,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 625 tests, ~21 s, hermetic (no network, no root); 33 skip without the optional extras |
+| `tests/` | 622 tests, ~21 s, hermetic (no network, no root); 33 skip without the optional extras |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12, `compileall`, a `mypy` job that compares the tree against `mypy_baseline.txt` on 3.10 (new findings fail, known ones do not), a `websocket-floor` job that pins `websockets` to the exact floor `pyproject.toml` declares (and proves the newest release below it is refused), plus a loopback smoke test that asserts a session registers and a command round-trips |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[clipboard]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]` and `[all]` (every runtime extra); console scripts `c2-server`, `c2-client`, `c2-payload` |
 | Licence | `LICENSE` — MIT |
@@ -377,6 +397,10 @@ Limits worth knowing before designing around them:
   transport: domain fronting was deleted rather than left half-wired (see Fixed #12).
 - **In-process session state** — restarting the server loses sessions and every pending
   command; only the activity DB survives.
+- **Modules ship with the implant, not from the server** — the loader resolves a name
+  against `c2/modules/` and there is no wire path that delivers Python source. A new
+  module needs a rebuilt payload or a `client download` of the file; the server cannot
+  push one (see Fixed #16).
 - **The implant channel is not authenticated** — a valid `encryption.key` is the only
   credential an implant presents. Operator-console auth (`operator_auth.enabled`) is
   opt-in and covers the console only, by design.

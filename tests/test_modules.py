@@ -16,6 +16,7 @@ So the tests below are mostly about the contract, not about OS behaviour that
 would need a real Windows or macOS target. Nothing here needs network, root, or
 optional extras.
 """
+import ast
 import importlib
 import inspect
 import pathlib
@@ -26,7 +27,27 @@ import pytest
 from c2.modules import activity_report  # noqa: F401  (excluded below, covered elsewhere)
 from c2.modules.loader import ModuleLoader
 
-MODULES_DIR = pathlib.Path(__file__).resolve().parent.parent / "c2" / "modules"
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+MODULES_DIR = REPO_ROOT / "c2" / "modules"
+CLIENT_PATH = REPO_ROOT / "c2" / "client" / "client.py"
+
+
+def _shipping_sources() -> list[pathlib.Path]:
+    """Every Python file the package actually ships.
+
+    `tests/` is excluded on purpose: a test that names a removed identifier to
+    assert its absence would otherwise match itself.
+    """
+    sources = [
+        path
+        for package in ("c2", "config", "payloads")
+        for path in (REPO_ROOT / package).rglob("*.py")
+    ]
+    sources += [
+        REPO_ROOT / name for name in ("run_server.py", "run_client.py", "generate_payload.py")
+    ]
+    return sorted(sources)
+
 
 # Every module that exposes run(); `loader` and `persistence` have no run().
 RUN_MODULES = [
@@ -351,7 +372,7 @@ class TestDnsTunnelCodec:
 
 
 class TestLoaderBehaviour:
-    """`ModuleLoader` is how the implant reaches modules sent at runtime."""
+    """`ModuleLoader` is how the implant reaches the modules on its own disk."""
 
     def test_lists_the_modules_on_disk(self):
         names = ModuleLoader().list_modules()
@@ -374,32 +395,52 @@ class TestLoaderBehaviour:
         out = ModuleLoader().execute("loader", [])
         assert "no 'run(args)' function" in out
 
-    def test_inline_source_runs(self):
-        src = "def run(args):\n    return 'inline:' + ','.join(args)\n"
-        assert ModuleLoader().execute_from_source(src, ["a", "b"]) == "inline:a,b"
 
-    def test_inline_source_without_run_explains_itself(self):
-        assert "no 'run(args)' function" in ModuleLoader().execute_from_source("x = 1\n")
+class TestRemoteModuleLoadingStaysRemoved:
+    """#81: running source received over the wire was deleted, not wired.
 
-    def test_inline_source_that_raises_is_caught(self):
-        src = "def run(args):\n    raise RuntimeError('boom')\n"
-        out = ModuleLoader().execute_from_source(src, [])
-        assert "Inline module error" in out and "boom" in out
+    `ModuleLoader` used to carry `execute_from_source()` (a temp file plus
+    `exec_module`) and `load_from_server()`, which fed it source fetched by a
+    callback. Nothing ever supplied that callback — no endpoint serves module
+    source — so the pair was arbitrary-code-execution surface with no caller.
 
-    def test_inline_source_that_does_not_compile_is_caught(self):
-        assert "Inline module error" in ModuleLoader().execute_from_source("def run(:\n")
+    Pinned rather than merely deleted, because it is the kind of thing that gets
+    re-added by reflex: a loader that "obviously" ought to be able to take a
+    module from the server is one method away, and the implant channel's only
+    credential is the shared Fernet key. Same reasoning as `TestDomainFrontingStaysRemoved`:
+    a re-add must fail a test, not go quietly unnoticed.
+    """
 
-    def test_inline_temp_file_is_cleaned_up_even_when_it_raises(self, tmp_path, monkeypatch):
-        """A failing module used to leave its temp file behind on every call."""
-        monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
-        src = "def run(args):\n    raise RuntimeError('boom')\n"
-        ModuleLoader().execute_from_source(src, [])
-        assert not list(tmp_path.glob("*.py"))
+    def test_the_loader_exposes_no_source_execution_entry_point(self):
+        surface = {name for name in dir(ModuleLoader) if not name.startswith("_")}
+        assert surface == {"execute", "list_modules", "load_module"}, surface
 
-    def test_inline_temp_file_is_cleaned_up_on_success(self, tmp_path, monkeypatch):
-        monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
-        ModuleLoader().execute_from_source("def run(args):\n    return 'ok'\n", [])
-        assert not list(tmp_path.glob("*.py"))
+    def test_no_shipping_module_defines_the_removed_names(self):
+        """Scoped to the shipping tree: this test has to name them to look for them."""
+        offenders = []
+        for path in _shipping_sources():
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            hit = [n for n in ("execute_from_source", "load_from_server") if n in text]
+            if hit:
+                offenders.append(f"{path}: {hit}")
+        assert not offenders, offenders
+
+    def test_the_client_only_ever_asks_the_loader_for_a_name(self):
+        """The wire path must resolve modules from disk, never from a payload.
+
+        Walks the client's AST for every `loader.<attr>` use and pins the set to
+        `execute`, which takes a module *name*. A future `client module --remote`
+        that reached a source-executing helper would fail here.
+        """
+        tree = ast.parse(CLIENT_PATH.read_text(encoding="utf-8"))
+        used = {
+            node.attr
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "loader"
+        }
+        assert used == {"execute"}, used
 
 
 class TestModuleGuards:
