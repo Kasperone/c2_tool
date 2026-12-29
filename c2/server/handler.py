@@ -13,6 +13,9 @@ from config.profile_handler import build_server_response
 # a modest team server.
 DEFAULT_MAX_UPLOAD_BYTES = 64 * 1024 * 1024
 
+# `_http_response(request_type=...)` sentinel: infer from the request path.
+AUTO_REQUEST_TYPE = "__auto__"
+
 
 class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
@@ -293,7 +296,7 @@ class C2Handler(BaseHTTPRequestHandler):
             console.say("Missing Content-Length in POST")
             return ""
 
-        self._http_response(200, request_type=request_type)
+        self._http_response(200)
         content_length = int(content_length)
         client_data = self.rfile.read(content_length).decode()
 
@@ -312,11 +315,22 @@ class C2Handler(BaseHTTPRequestHandler):
             console.say("Failed to decrypt POST data")
             return ""
 
+    def _infer_response_type(self) -> str | None:
+        """Which profile block shapes a reply when the caller did not name one."""
+        try:
+            self._init_uri_map()
+            for key in ("request", "file_request", "file_upload", "response", "cwd_response"):
+                if self._match_path(key):
+                    return key
+        except Exception:
+            pass
+        return None
+
     def _http_response(
         self,
         code: int,
         body: bytes | str | None = None,
-        request_type: str | None = None,
+        request_type: str | None = AUTO_REQUEST_TYPE,
     ):
         """Every reply goes through here: status, profile-shaped headers, body.
 
@@ -325,6 +339,8 @@ class C2Handler(BaseHTTPRequestHandler):
         matching profile block supplies response headers/body (or the handler's
         protocol payload when it has one) and a Content-Length.
         """
+        if request_type is AUTO_REQUEST_TYPE:
+            request_type = self._infer_response_type()
         status, headers, payload = build_server_response(
             self.profile,
             request_type=request_type,

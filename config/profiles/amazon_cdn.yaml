@@ -9,10 +9,6 @@ http:
   request:
     uri_pattern: "/static/js/main.js"
     uri_random_suffix: true
-    response_status: 200
-    response_headers:
-      Content-Type: "application/javascript; charset=utf-8"
-    response_body: "/* 404 Not Found */"
     method: GET
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -27,49 +23,53 @@ http:
         - "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         - "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Edge/120.0.0.0 Safari/537.36"
         - "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15"
+    response_status: 200
+    response_headers:
+      Content-Type: "application/javascript; charset=utf-8"
+    response_body: "/* 404 Not Found */"
 
   file_request:
     uri_pattern: "/static/images/logo.png"
     uri_random_suffix: true
+    method: GET
+    headers:
+      Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
     response_status: 200
     response_headers:
       Content-Type: "image/png"
     response_body: ""
-    method: GET
-    headers:
-      Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
 
   file_upload:
     uri_pattern: "/upload/image"
+    method: PUT
+    headers:
+      Content-Type: "image/jpeg"
     response_status: 200
     response_headers:
       Content-Type: "application/json"
     response_body: '{"status":"ok"}'
-    method: PUT
-    headers:
-      Content-Type: "image/jpeg"
 
   response:
     uri_pattern: "/checkout/submit"
-    response_status: 200
-    response_headers:
-      Content-Type: "text/html; charset=utf-8"
-    response_body: "<html><body>Order received</body></html>"
     method: POST
     headers:
       Content-Type: "application/x-www-form-urlencoded"
     post_key: "order_id"
-
-  cwd_response:
-    uri_pattern: "/cart/update"
     response_status: 200
     response_headers:
       Content-Type: "text/html; charset=utf-8"
-    response_body: "<html><body>Cart updated</body></html>"
+    response_body: "<html><body>Order received</body></html>"
+
+  cwd_response:
+    uri_pattern: "/cart/update"
     method: POST
     headers:
       Content-Type: "application/x-www-form-urlencoded"
     post_key: "cart_id"
+    response_status: 200
+    response_headers:
+      Content-Type: "text/html; charset=utf-8"
+    response_body: "<html><body>Cart updated</body></html>"
 
   default_response:
     response_status: 404

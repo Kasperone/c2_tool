@@ -11,10 +11,6 @@ http:
   request:
     uri_pattern: "/ajax/libs/jquery/3.7.1/jquery.min.js"
     uri_random_suffix: true  # Append random string: /jquery.min.js?v=abc123
-    response_status: 200
-    response_headers:
-      Content-Type: "application/javascript; charset=utf-8"
-    response_body: "/* 404 Not Found */"
     method: GET
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -36,57 +32,61 @@ http:
     referer_rotation:
       enabled: true
       list: ["https://www.google.com/", "https://www.bing.com/", "https://www.duckduckgo.com/"]
+    response_status: 200
+    response_headers:
+      Content-Type: "application/javascript; charset=utf-8"
+    response_body: "/* 404 Not Found */"
 
   # File download request
   file_request:
     uri_pattern: "/ajax/libs/jquery/3.7.1/jquery.js"
     uri_random_suffix: true
-    response_status: 200
-    response_headers:
-      Content-Type: "application/javascript; charset=utf-8"
-    response_body: "/* 404 Not Found */"
     method: GET
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
       Accept: "*/*"
+    response_status: 200
+    response_headers:
+      Content-Type: "application/javascript; charset=utf-8"
+    response_body: "/* 404 Not Found */"
 
   # File upload
   file_upload:
     uri_pattern: "/api/v1/upload"
-    response_status: 200
-    response_headers:
-      Content-Type: "application/json"
-    response_body: '{"status":"ok"}'
     method: PUT
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
       Content-Type: "application/octet-stream"
-
-  # Command output response
-  response:
-    uri_pattern: "/api/v1/telemetry"
     response_status: 200
     response_headers:
       Content-Type: "application/json"
     response_body: '{"status":"ok"}'
+
+  # Command output response
+  response:
+    uri_pattern: "/api/v1/telemetry"
     method: POST
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
       Content-Type: "application/x-www-form-urlencoded"
     post_key: "data"
-
-  # CWD response
-  cwd_response:
-    uri_pattern: "/api/v1/cwd"
     response_status: 200
     response_headers:
       Content-Type: "application/json"
     response_body: '{"status":"ok"}'
+
+  # CWD response
+  cwd_response:
+    uri_pattern: "/api/v1/cwd"
     method: POST
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
       Content-Type: "application/x-www-form-urlencoded"
     post_key: "cwd"
+    response_status: 200
+    response_headers:
+      Content-Type: "application/json"
+    response_body: '{"status":"ok"}'
 
   # Fallback response for unknown paths (scanner probes, typos)
   default_response:
