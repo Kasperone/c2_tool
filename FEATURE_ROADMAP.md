@@ -392,6 +392,20 @@ each `client …` prefix hands to its module.
     Same reasoning as Fixed #12 and Fixed #15: deleting is reversible, a
     half-wired block is not.
 
+21. ~~**Every profile carried a `method:` key that no code read.**~~ **Deleted.**
+    Both shipped profiles listed `method:` under each of the five request blocks,
+    and `USER_GUIDE.md`'s custom-profile example copied it. The client hardcodes
+    the verb at each call site (`session.get` / `session.post` / `session.put`)
+    and the handler routes by `do_GET` / `do_POST` / `do_PUT`, so editing the
+    key changed nothing. The keys are gone, `AGENTS.md` records that the verb is
+    fixed by the protocol, and
+    `tests/test_profiles.py::TestEveryProfileKeyHasAReader` fails if a shipped
+    profile grows a key outside the live contract (or if `method:` comes back).
+    **Why delete rather than wire:** a configurable verb is a protocol change on
+    both sides — the handler's three `do_*` methods are the routing table — and
+    belongs in its own change, not a decorative key. Same call as Fixed #12 and
+    Fixed #15.
+
 ---
 
 ## Known defects still open

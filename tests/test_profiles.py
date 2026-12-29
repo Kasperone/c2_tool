@@ -1,5 +1,6 @@
 """URI building, header rotation and profile loading."""
 
+import ast
 import pathlib
 
 import pytest
@@ -138,6 +139,7 @@ class TestProfileDataBlockStaysRemoved:
                 offenders.append(f"{path}: {hit}")
         assert not offenders, offenders
 
+
 class TestEveryProfileKeyHasAReader:
     """#124: a profile key nobody reads is a decoy in the file operators copy.
 
@@ -145,19 +147,47 @@ class TestEveryProfileKeyHasAReader:
     client hardcoded the verb and the server routed by `do_GET`/`do_POST`/
     `do_PUT`, so editing it changed nothing. The guard collects every config
     key in the shipped profiles (skipping header names, which are free-form)
-    and requires each one to appear as a string literal in the shipping code —
-    or be a documented metadata key. A newly added unread key fails here.
+    and requires each one to be in the live profile contract — keys the
+    profile readers actually load — or to be documented metadata. Matching
+    any string literal in the tree is not enough: `"data"` and `"proxy"`
+    already appear in shipping code for unrelated reasons, so a re-added
+    unread key with one of those names would otherwise pass.
     """
 
+    # Keys `profile_handler`, the handler, the client and `run_server` read
+    # from a loaded profile. Header *names* are free-form and skipped.
+    LIVE_KEYS = {
+        "profile",
+        "name",
+        "http",
+        "request",
+        "file_request",
+        "file_upload",
+        "response",
+        "cwd_response",
+        "uri_pattern",
+        "uri_random_suffix",
+        "headers",
+        "user_agent_rotation",
+        "accept_language_rotation",
+        "referer_rotation",
+        "enabled",
+        "list",
+        "post_key",
+    }
     METADATA_KEYS = {"description"}
+    PROFILE_READERS = (
+        REPO_ROOT / "config" / "profile_handler.py",
+        REPO_ROOT / "c2" / "client" / "client.py",
+        REPO_ROOT / "c2" / "server" / "handler.py",
+        REPO_ROOT / "c2" / "server" / "server.py",
+    )
     PROFILES = sorted(p.stem for p in (REPO_ROOT / "config" / "profiles").glob("*.yaml"))
 
     @staticmethod
-    def _collect_keys(node, keys, in_headers=False):
+    def _collect_keys(node, keys):
         if isinstance(node, dict):
             for key, value in node.items():
-                if in_headers:
-                    continue
                 keys.add(key)
                 if key == "headers":
                     continue
@@ -167,20 +197,26 @@ class TestEveryProfileKeyHasAReader:
                 TestEveryProfileKeyHasAReader._collect_keys(item, keys)
 
     @staticmethod
-    def _string_literals_in_shipping_code():
-        import ast
+    def _has_key(node, target):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == target:
+                    return True
+                if key == "headers":
+                    continue
+                if TestEveryProfileKeyHasAReader._has_key(value, target):
+                    return True
+            return False
+        if isinstance(node, list):
+            return any(
+                TestEveryProfileKeyHasAReader._has_key(item, target) for item in node
+            )
+        return False
 
+    @classmethod
+    def _string_literals_in_profile_readers(cls):
         literals = set()
-        sources = [
-            p
-            for sub in ("c2", "config", "payloads")
-            for p in (REPO_ROOT / sub).rglob("*.py")
-        ]
-        sources += [
-            REPO_ROOT / n
-            for n in ("run_server.py", "run_client.py", "generate_payload.py")
-        ]
-        for path in sources:
+        for path in cls.PROFILE_READERS:
             tree = ast.parse(path.read_text(encoding="utf-8", errors="ignore"))
             for node in ast.walk(tree):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -188,21 +224,27 @@ class TestEveryProfileKeyHasAReader:
         return literals
 
     @pytest.mark.parametrize("name", PROFILES)
-    def test_every_key_is_read_by_a_shipping_module(self, name):
+    def test_every_key_is_in_the_live_profile_contract(self, name):
         keys = set()
         self._collect_keys(load_profile(name), keys)
-        literals = self._string_literals_in_shipping_code()
-        unread = sorted(
-            key for key in keys - self.METADATA_KEYS if key not in literals
-        )
+        unread = sorted(keys - self.LIVE_KEYS - self.METADATA_KEYS)
         assert not unread, (
-            f"profile {name!r} has keys no shipping module reads: {unread}. "
+            f"profile {name!r} has keys outside the live contract: {unread}. "
             "Wire them up with a real test or delete them."
+        )
+
+    def test_live_keys_still_appear_in_profile_readers(self):
+        """The allow-list cannot rot: dropping a reader must fail here too."""
+        literals = self._string_literals_in_profile_readers()
+        missing = sorted(key for key in self.LIVE_KEYS if key not in literals)
+        assert not missing, (
+            f"live profile keys no longer named by a profile reader: {missing}"
         )
 
     @pytest.mark.parametrize("name", PROFILES)
     def test_method_key_stays_removed(self, name):
-        text = (REPO_ROOT / "config" / "profiles" / f"{name}.yaml").read_text(encoding="utf-8")
-        assert not [
-            line for line in text.splitlines() if line.strip().startswith("method:")
-        ]
+        assert not self._has_key(load_profile(name), "method")
+
+    def test_no_profile_reader_loads_method(self):
+        literals = self._string_literals_in_profile_readers()
+        assert "method" not in literals
