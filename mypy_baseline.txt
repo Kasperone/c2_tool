@@ -21,8 +21,6 @@ c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "li
 c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
 c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
 c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
-c2/modules/browser_cookies.py:attr-defined: Module has no attribute "windll"
-c2/modules/browser_cookies.py:attr-defined: Module has no attribute "windll"
 c2/modules/dns_tunnel.py:union-attr: Item "None" of "socket | None" has no attribute "sendto"
 c2/modules/dns_tunnel.py:union-attr: Item "None" of "socket | None" has no attribute "sendto"
 c2/modules/loader.py:assignment: Incompatible default for parameter "args" (default has type "None", parameter has type "list[str]")

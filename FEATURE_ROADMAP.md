@@ -56,10 +56,10 @@ All dispatched from `c2/client/client.py` and reachable from the operator consol
 | `portscan` | `client scan` | threaded TCP connect |
 | `screenshot` | `client screenshot` | GDI / screencapture / scrot; Windows writes PNG via Pillow when present, otherwise a real BMP (`Pillow` is in no dependency list, so the fallback is the normal path) |
 | `keylogger` | `client keylog` | Linux needs root or `input` group |
-| `credharvest` | `client credharvest` | Chrome passwords come back **still encrypted** |
+| `credharvest` | `client credharvest` | uses shared `_platform_data.unprotect()`; legacy Windows DPAPI can decrypt, otherwise passwords stay `[encrypted] N bytes` |
 | `rportfwd` | `client rportfwd` | reverse port forward |
 | `enum_local` | `client enum` | |
-| `browser_cookies` | `client cookies` | Windows DPAPI for legacy blobs; Linux/macOS and modern AES-GCM values come back base64-encoded |
+| `browser_cookies` | `client cookies` | shared `_platform_data.unprotect()` for legacy Windows DPAPI blobs; Linux/macOS and modern AES-GCM values come back base64-encoded |
 | `clipboard_monitor` | `client clipboard` | needs `pyperclip`, which is the `[clipboard]` extra, not a core dependency |
 | `host_discovery` | `client host_discovery` | |
 | `privesc_detect` | `client privesc` | |
@@ -353,8 +353,8 @@ each `client …` prefix hands to its module.
 19. ~~**No coverage measurement, so "579 tests" said nothing about what is exercised.**~~
     **Fixed in #80.** `pytest-cov` is in `[dev]` and the lock, and
     `python -m pytest --cov` measures `c2/` and `config/` with the missing line
-    ranges, locally and on CI. The tree measures **50.6%**, and
-    `[tool.coverage.report].fail_under = 50.3` makes a drop fail the build — a
+    ranges, locally and on CI. The tree measures **51.6%**, and
+    `[tool.coverage.report].fail_under = 51.3` makes a drop fail the build — a
     ratchet, not a target. The scope lives in `[tool.coverage.run]` so a bare `--cov`
     is the whole command, and the 3.12 CI leg appends the per-file table to the job
     summary, so the number is visible on a PR without opening a log. The 3.10 leg
@@ -370,8 +370,10 @@ each `client …` prefix hands to its module.
     instead of "did coverage drop", so the gate sits below it and still trips on
     anything as large as a module losing its tests. **The floor has ratcheted twice:**
     it was 46.8 against a 47.07% tree and moved to 47.7 when #99 added
-    `c2/version.py` and the total rose to 47.96%, then moved to 50.3 after the
-    browser-data tests took the total to 50.56%. A floor left behind stops ratcheting. The gate is on the **total**, not per file, because `screenshot`,
+    `c2/version.py` and the total rose to 47.96%, moved to 50.3 after the
+    browser-data tests took the total to 50.56%, and then to 51.3 after the shared
+    platform-data interface and its tests took it to 51.59%. A floor left behind stops
+    ratcheting. The gate is on the **total**, not per file, because `screenshot`,
     `keylogger`, `webcam_capture` and `browser_cookies` are gated on Windows, macOS or
     root and their numbers describe the runner; the docs say so, so the next person
     does not "fix" one by deleting its tests.
@@ -392,11 +394,14 @@ each `client …` prefix hands to its module.
    sticky: a fresh server adopts the first implant that registers. Verified live:
    three restarts produce three sessions that `prune 0` removes, and the next command
    lands on the surviving implant.
-3. **`browser_cookies` does not decrypt on Linux or macOS.** The Windows path decrypts
-   legacy DPAPI cookie blobs; modern Chrome uses AES-GCM with a key stored in
-   `Local State`, so anything else falls back to base64. The Linux path says so
-   explicitly instead of looking up a keyring secret and discarding it. Cookie values
-   come back base64-encoded.
+3. **`browser_cookies` does not decrypt on Linux or macOS.** Both browser-data
+   harvesters now call the shared `c2/modules/_platform_data.py` interface. The Windows
+   backend decrypts legacy DPAPI blobs (`CryptUnprotectData`); modern Chrome uses
+   AES-GCM with a key stored in `Local State`, so anything else comes back
+   `unavailable` and `browser_cookies` falls back to base64. There is no dedicated
+   macOS helper and no Linux/macOS key derivation, so those platforms report
+   `unsupported`; cookie values come back base64-encoded and `credharvest` passwords
+   stay `[encrypted] N bytes`.
 4. ~~**No type checker in CI.**~~ **Fixed in #79.** `mypy` runs against a checked-in
    baseline (`mypy_baseline.txt`), so a new error fails the build while the known ones
    do not block, and fixing one deletes its line. The clusters the issue named — the
@@ -432,7 +437,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 692 tests, hermetic (no network, no root): ~9 s on a bare `.[dev]` install (33 skip), ~22 s with the optional extras installed (1 skip) |
+| `tests/` | 724 tests, hermetic (no network, no root): ~9 s on a bare `.[dev]` install (33 skip), ~22 s with the optional extras installed (1 skip) |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12 (3.12 also measures coverage against the `fail_under` floor and writes the table to the job summary), `compileall`, a `mypy` job that compares the tree against `mypy_baseline.txt` on 3.10 (new findings fail, known ones do not), a `websocket-floor` job that pins `websockets` to the exact floor `pyproject.toml` declares (and proves the newest release below it is refused), plus a loopback smoke test that asserts a session registers and a command round-trips |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[clipboard]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]` and `[all]` (every runtime extra); console scripts `c2-server`, `c2-client`, `c2-payload`. All six commands take `--version`, read from the installed distribution metadata (Fixed #18) |
 | Licence | `LICENSE` — MIT |

@@ -35,6 +35,7 @@ c2_tool/
 │   │   └── websocket.py      # WebSocketClient + WebSocketServer (synchronous)
 │   ├── modules/
 │   │   ├── loader.py         # ModuleLoader: name-based import from this directory
+│   │   ├── _platform_data.py # Shared unprotect() interface for protected browser data
 │   │   ├── portscan.py       # TCP connect scan, port ranges, service detection
 │   │   ├── credharvest.py    # Chrome/Edge creds, SSH keys, WiFi, shell history
 │   │   ├── screenshot.py     # Cross-platform capture (GDI, screencapture, scrot)
@@ -307,6 +308,12 @@ rportfwd, p2p_pivot, dns_tunnel, multi_op, persistence, enum_local, browser_cook
 clipboard_monitor, host_discovery, privesc_detect, webcam_capture, ad_enum,
 scripting_api, activity_report
 
+`_platform_data.py` is a private shared helper rather than a dispatchable module. Its
+`unprotect(data)` returns an `UnprotectResult` with status `ok`, `unavailable`,
+`unsupported` or `invalid`; `browser_cookies` and `credharvest` use it so platform data
+handling lives in one place. Windows DPAPI covers legacy Chrome blobs only; Linux/macOS
+key derivation is not implemented, and modern AES-GCM blobs stay `unavailable`.
+
 `persistence` is the exception to the `run()` convention: it exposes
 `persist_cron` / `persist_systemd` / `persist_registry_run` /
 `persist_scheduled_task` and is driven by the `client persist` command rather than
@@ -351,7 +358,7 @@ Thread-safe via `threading.local()` connection per thread.
 - **Coverage is measured and gated.** `python -m pytest --cov` covers `c2/` and
   `config/` — scope in `[tool.coverage.run]`, so the bare flag is the whole command —
   and `[tool.coverage.report].fail_under` in `pyproject.toml` fails the run below
-  50.3% against a measured 50.6%. Treat it as a ratchet: the floor only moves up, and
+  51.3% against a measured 51.6%. Treat it as a ratchet: the floor only moves up, and
   a change that legitimately lowers the total lowers the number in the same PR and
   says why. **The floor sits below the measurement by more than a rounding step
   because the measurement is host-dependent:** six statements in `portscan` (whether
@@ -450,9 +457,12 @@ Thread-safe via `threading.local()` connection per thread.
   interpreter would not catch this.
 - Keylogger on Linux may need root or `input` group access to `/dev/input/event*`.
 - Keylogger on macOS requires Accessibility permissions for pynput.
-- Windows Chrome blobs: `browser_cookies` decrypts legacy DPAPI cookies
-  (`CryptUnprotectData`) and falls back to base64 for anything else, including modern
-  AES-GCM cookies; `credharvest` reports passwords as `[encrypted] N bytes`.
+- Windows Chrome blobs: `browser_cookies` and `credharvest` both call the shared
+  `c2.modules._platform_data.unprotect()` interface. It decrypts legacy DPAPI blobs
+  (`CryptUnprotectData`) on Windows; `browser_cookies` falls back to base64 for anything
+  else, including modern AES-GCM cookies, and `credharvest` reports passwords as
+  `[encrypted] N bytes`. Linux and macOS return `unsupported` because key derivation is
+  not implemented.
 
 ## Security Sensitivities
 
