@@ -30,6 +30,7 @@ class C2Handler(BaseHTTPRequestHandler):
     activity_log = None
     profile = None
     uri_map = None  # Maps request_type -> URI pattern string
+    _warned_bad_key: set[str] = set()  # source addresses already told about a key mismatch
 
     @property
     def cipher(self):
@@ -57,6 +58,22 @@ class C2Handler(BaseHTTPRequestHandler):
                 "response": self.config.http.response_path,
                 "cwd_response": self.config.http.cwd_response_path,
             }
+
+    def _warn_bad_key_once(self) -> None:
+        """Name a key mismatch without repeating the ciphertext every beacon.
+
+        A wrong key fails decryption on every poll. Re-dumping the full token each
+        time is noise and logs the envelope; one line per source address naming the
+        cause (the same `encryption.key` the client warns about) is enough.
+        """
+        addr = self.client_address[0]
+        if addr in self.__class__._warned_bad_key:
+            return
+        self.__class__._warned_bad_key.add(addr)
+        console.say(
+            f"Failed to decrypt client identifier from {addr}; "
+            f"check that client and server use the same encryption.key."
+        )
 
     def _extract_data_from_path(self, uri_map_key: str) -> str:
         """Extract the data portion from the request path.
@@ -130,7 +147,7 @@ class C2Handler(BaseHTTPRequestHandler):
         try:
             client_str = self.cipher.decrypt(raw_client.encode()).decode()
         except Exception:
-            console.say(f"Failed to decrypt client identifier from {self.path}")
+            self._warn_bad_key_once()
             self._http_response(400, request_type="request")
             return
 
