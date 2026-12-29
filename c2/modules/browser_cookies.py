@@ -35,6 +35,47 @@ def _snapshot_db(db_path: str) -> Iterator[sqlite3.Connection]:
             conn.close()
 
 
+def _decode_cookie_value(encrypted_value: object) -> tuple[str, Any]:
+    """Return the displayed cookie value plus the shared decryption result.
+
+    `_platform_data.unprotect()` distinguishes malformed/empty input from an
+    unavailable backend. Callers keep the existing fallback (base64 of the
+    bytes, or an empty string for non-bytes) so output formats do not change,
+    while the returned result lets the harvesters report why no decryption
+    occurred.
+    """
+    result = unprotect(encrypted_value)  # type: ignore[arg-type]
+    if result.ok and result.value is not None:
+        return result.value, result
+    if isinstance(encrypted_value, (bytes, bytearray, memoryview)):
+        # Keep the existing decoder as the single source of the fallback value
+        # so validation/format handling added to it cannot be bypassed here.
+        return _decrypt_chrome_cookie(bytes(encrypted_value)), result
+    return "", result
+
+
+def _diagnostic_lines(results: list[Any]) -> list[str]:
+    """Format one human-readable diagnostic per distinct non-OK outcome."""
+    seen: dict[tuple[str, str], None] = {}
+    for result in results:
+        status = result.status.value if hasattr(result.status, "value") else str(result.status)
+        reason = result.reason or "no reason reported"
+        seen[(status, reason)] = None
+
+    lines: list[str] = []
+    for status, reason in seen:
+        if status == "invalid":
+            lines.append(
+                f"  [diagnostic: invalid protected value ({reason}); value not decoded]"
+            )
+        else:
+            lines.append(
+                f"  [diagnostic: decryption unavailable ({reason}); "
+                "values shown as base64 ciphertext, not plaintext]"
+            )
+    return lines
+
+
 def run(args: list[str]) -> str:
     """Module entry point.
     
@@ -160,13 +201,19 @@ def harvest_chrome(domain_filter: str | None = None) -> str:
                 continue
             
             lines = [f"Chrome DB: {db_path} ({len(rows)} cookies)"]
-            
+            cookie_lines: list[str] = []
+            diagnostics: list[Any] = []
+
             for host, name, encrypted_value, expires, is_secure in rows:
-                value = _decrypt_chrome_cookie(encrypted_value)
+                value, result = _decode_cookie_value(encrypted_value)
+                if not result.ok:
+                    diagnostics.append(result)
 
                 secure_flag = " [HTTPS]" if is_secure else ""
-                lines.append(f"  {host}{secure_flag} | {name} = {value[:50]}{'...' if len(value) > 50 else ''}")
-            
+                cookie_lines.append(f"  {host}{secure_flag} | {name} = {value[:50]}{'...' if len(value) > 50 else ''}")
+
+            lines.extend(_diagnostic_lines(diagnostics))
+            lines.extend(cookie_lines)
             return "\n".join(lines)
         
         except Exception as e:
@@ -261,13 +308,19 @@ def harvest_edge(domain_filter: str | None = None) -> str:
             return "No Edge cookies found"
         
         lines = [f"Edge DB: {db_path} ({len(rows)} cookies)"]
-        
+        cookie_lines: list[str] = []
+        diagnostics: list[Any] = []
+
         for host, name, encrypted_value, expires, is_secure in rows:
-            value = _decrypt_chrome_cookie(encrypted_value)
+            value, result = _decode_cookie_value(encrypted_value)
+            if not result.ok:
+                diagnostics.append(result)
 
             secure_flag = " [HTTPS]" if is_secure else ""
-            lines.append(f"  {host}{secure_flag} | {name} = {value[:50]}{'...' if len(value) > 50 else ''}")
-        
+            cookie_lines.append(f"  {host}{secure_flag} | {name} = {value[:50]}{'...' if len(value) > 50 else ''}")
+
+        lines.extend(_diagnostic_lines(diagnostics))
+        lines.extend(cookie_lines)
         return "\n".join(lines)
     
     except Exception as e:
@@ -304,13 +357,19 @@ def harvest_brave(domain_filter: str | None = None) -> str:
             return "No Brave cookies found"
         
         lines = [f"Brave DB: {db_path} ({len(rows)} cookies)"]
-        
+        cookie_lines: list[str] = []
+        diagnostics: list[Any] = []
+
         for host, name, encrypted_value, expires, is_secure in rows:
-            value = _decrypt_chrome_cookie(encrypted_value)
+            value, result = _decode_cookie_value(encrypted_value)
+            if not result.ok:
+                diagnostics.append(result)
 
             secure_flag = " [HTTPS]" if is_secure else ""
-            lines.append(f"  {host}{secure_flag} | {name} = {value[:50]}{'...' if len(value) > 50 else ''}")
-        
+            cookie_lines.append(f"  {host}{secure_flag} | {name} = {value[:50]}{'...' if len(value) > 50 else ''}")
+
+        lines.extend(_diagnostic_lines(diagnostics))
+        lines.extend(cookie_lines)
         return "\n".join(lines)
     
     except Exception as e:
