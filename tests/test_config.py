@@ -164,3 +164,27 @@ class TestDomainFrontingStaysRemoved:
                 offenders.append(f"{root / name}: {hit}")
         assert not offenders, offenders
 
+class TestPersistenceFlagsStayRemoved:
+    """#123: the four enable flags were read by nothing, so they were deleted.
+
+    Persistence is installed by an explicit `client persist <method>` command;
+    a config-level enable flag had no moment to act on. The section remains for
+    the default service/task names.
+    """
+
+    KEYS = ("cron", "systemd", "registry_run", "scheduled_task")
+
+    def test_bundled_default_has_no_enable_flags(self):
+        persistence = load_config().get("persistence", {})
+        for key in self.KEYS:
+            assert key not in persistence, key
+
+    def test_default_names_remain(self):
+        persistence = load_config().get("persistence", {})
+        assert persistence.get("systemd_service_name")
+        assert persistence.get("task_name")
+
+    def test_section_is_still_validated_as_a_mapping(self):
+        from config.config import MAPPING_SECTIONS
+
+        assert "persistence" in MAPPING_SECTIONS
