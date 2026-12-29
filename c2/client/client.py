@@ -313,6 +313,8 @@ def run_client(
                         with open(filename, "wb") as f:
                             f.write(cipher.decrypt(resp.content))
                         post_output(f"{filename} is now on {client_id}.\n")
+                    elif resp.status_code == 413:
+                        post_output(f"{filename} was refused by the server (over the size limit).\n")
                     else:
                         post_output(f"{filename} was not found on the c2 server.\n")
             except (FileNotFoundError, PermissionError, OSError):
