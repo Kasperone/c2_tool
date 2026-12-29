@@ -74,15 +74,11 @@ operator_auth:
   database: "operators.db"   # resolved next to this config file
   token: null                # avoid committing a token; prefer $C2_OPERATOR_TOKEN
 
-# Persistence (Phase 1) - used by persistence modules
+# Persistence default names used by `client persist ...`.
+# The method is chosen by the operator command (cron, systemd, registry, task),
+# not by config enable flags; this section only supplies default names.
 persistence:
-  # Linux methods
-  cron: false
-  systemd: false
   systemd_service_name: "sysupdate"
-  # Windows methods
-  registry_run: false
-  scheduled_task: false
   task_name: "SystemHealthMonitor"
 
 # Beacon transport. Both sides read this block, so the implant and the team
