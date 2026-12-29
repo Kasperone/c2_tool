@@ -9,6 +9,10 @@ http:
   request:
     uri_pattern: "/static/js/main.js"
     uri_random_suffix: true
+    response_status: 200
+    response_headers:
+      Content-Type: "application/javascript; charset=utf-8"
+    response_body: "/* 404 Not Found */"
     method: GET
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -27,18 +31,30 @@ http:
   file_request:
     uri_pattern: "/static/images/logo.png"
     uri_random_suffix: true
+    response_status: 200
+    response_headers:
+      Content-Type: "image/png"
+    response_body: ""
     method: GET
     headers:
       Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
 
   file_upload:
     uri_pattern: "/upload/image"
+    response_status: 200
+    response_headers:
+      Content-Type: "application/json"
+    response_body: '{"status":"ok"}'
     method: PUT
     headers:
       Content-Type: "image/jpeg"
 
   response:
     uri_pattern: "/checkout/submit"
+    response_status: 200
+    response_headers:
+      Content-Type: "text/html; charset=utf-8"
+    response_body: "<html><body>Order received</body></html>"
     method: POST
     headers:
       Content-Type: "application/x-www-form-urlencoded"
@@ -46,7 +62,17 @@ http:
 
   cwd_response:
     uri_pattern: "/cart/update"
+    response_status: 200
+    response_headers:
+      Content-Type: "text/html; charset=utf-8"
+    response_body: "<html><body>Cart updated</body></html>"
     method: POST
     headers:
       Content-Type: "application/x-www-form-urlencoded"
     post_key: "cart_id"
+
+  default_response:
+    response_status: 404
+    response_headers:
+      Content-Type: "text/html; charset=utf-8"
+    response_body: "<html><head><title>404 Not Found</title></head><body><h1>Not Found</h1></body></html>"

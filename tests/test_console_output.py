@@ -287,7 +287,7 @@ class TestCallSitesGoThroughTheConsole:
         handler = object.__new__(C2Handler)
         handler.path = "/book?isbn=bogus"
         handler.client_address = ("127.0.0.1", 40000)
-        handler._http_response = lambda code: None
+        handler._http_response = lambda code, *args, **kwargs: None
         try:
             handler.do_GET()
         finally:

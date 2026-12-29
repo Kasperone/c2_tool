@@ -834,6 +834,10 @@ C2_PROFILE=jquery_cdn python run_server.py
    list so traffic doesn't fingerprint to a single browser
 4. **Random suffixes** — Every request gets a `?v=randomstring` appended to look
    like cache-busting
+5. **Response shaping** — Server replies carry the profile's response headers, status
+   and decoy body (`response_headers`, `response_body`, `response_status`), with
+   `http.default_response` covering unknown paths, so the reply matches the request
+   profile instead of a bare status line
 
 ### Built-in Profiles
 

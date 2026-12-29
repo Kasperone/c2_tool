@@ -7,6 +7,8 @@ import pytest
 from config import ConfigError, load_config
 from config.profile_handler import (
     build_request_headers,
+    build_response_headers,
+    build_server_response,
     build_uri,
     load_profile,
     resolve_profile_name,
@@ -137,3 +139,84 @@ class TestProfileDataBlockStaysRemoved:
             if hit:
                 offenders.append(f"{path}: {hit}")
         assert not offenders, offenders
+
+class TestResponseShaping:
+    """#121: profiles shape server replies as well as client requests."""
+
+    def test_no_profile_has_no_headers(self):
+        assert build_response_headers(None, "response") == {}
+
+    def test_profile_supplies_response_headers(self):
+        profile = load_profile("jquery_cdn")
+        headers = build_response_headers(profile, "response", load_config())
+        assert headers["Content-Type"] == "application/json"
+
+    def test_default_response_used_for_unknown_path(self):
+        profile = load_profile("jquery_cdn")
+        headers = build_response_headers(profile, None, load_config())
+        assert "text/html" in headers["Content-Type"]
+
+    def test_content_type_falls_back_to_request_header(self):
+        """Older custom profiles without response_headers still get a Content-Type."""
+        profile = {
+            "http": {
+                "response": {
+                    "headers": {"Content-Type": "application/json", "Accept": "*/*"}
+                }
+            }
+        }
+        headers = build_response_headers(profile, "response")
+        assert headers == {"Content-Type": "application/json"}
+
+    def test_success_status_and_decoy_body_come_from_profile(self):
+        profile = load_profile("jquery_cdn")
+        status, headers, body = build_server_response(
+            profile, "response", code=200
+        )
+        assert status == 200
+        assert headers["Content-Type"] == "application/json"
+        assert body == b'{"status":"ok"}'
+
+    def test_protocol_body_wins_over_decoy_body(self):
+        profile = load_profile("jquery_cdn")
+        status, headers, body = build_server_response(
+            profile, "request", code=200, body=b"fernet-token"
+        )
+        assert status == 200
+        assert headers["Content-Type"].startswith("application/javascript")
+        assert body == b"fernet-token"
+
+    def test_error_status_is_never_rewritten(self):
+        profile = load_profile("jquery_cdn")
+        status, headers, body = build_server_response(
+            profile, "response", code=413
+        )
+        assert status == 413
+        assert headers["Content-Type"] == "application/json"
+
+    def test_unknown_path_uses_default_response_block(self):
+        profile = load_profile("jquery_cdn")
+        status, headers, body = build_server_response(
+            profile, None, code=404
+        )
+        assert status == 404
+        assert "text/html" in headers["Content-Type"]
+        assert b"404 Not Found" in body
+
+    @pytest.mark.parametrize("name", ["jquery_cdn", "amazon_cdn"])
+    def test_bundled_profiles_shape_every_response(self, name):
+        profile = load_profile(name)
+        for request_type in (
+            "request",
+            "file_request",
+            "file_upload",
+            "response",
+            "cwd_response",
+            None,
+        ):
+            status, headers, body = build_server_response(
+                profile, request_type, code=200 if request_type else 404
+            )
+            assert headers.get("Content-Type"), request_type
+            if request_type != "file_request":
+                assert body, request_type

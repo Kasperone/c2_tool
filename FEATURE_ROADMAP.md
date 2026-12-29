@@ -42,7 +42,7 @@ otherwise.
 | 9 | **WebSocket transport** | ✅ **wired, opt-in** | `transport.type: websocket` → `run_server()` stands up a second listener on `transport.ws_port` and `run_client()` holds one socket open; the console still queues into `SessionManager` and both paths share the queue, the log and the `kill_session()` semantics |
 | 10 | SOCKS5 proxy | ✅ wired | `client socks start` → `SOCKSProxy` |
 | 11 | Data hiding in cookies/headers | ⬜ **absent** | removed in [#82](https://github.com/Kasperone/c2_tool/issues/82): the unread `data:` block (`hide_in_headers` / `hide_in_cookies`) is gone from `jquery_cdn.yaml`. A payload-sized header or `Cookie` value is also a poor carrier — Fernet expands it ~1.33x and the stdlib server answers `431` past ~65 KB, so command output could not travel that way |
-| 12 | Response body shaping | ⬜ **absent** | no code |
+| 12 | Response body shaping | ✅ **wired** | `config/profiles/*.yaml` `response_status` / `response_headers` / `response_body` (+ `default_response`), read by `build_server_response()`; `C2Handler._http_response()` is the single path for status, headers, `Content-Length` and body, including encrypted command/file payloads and decoy replies |
 | 13 | **Domain fronting** | ⬜ **absent** | removed in [#67](https://github.com/Kasperone/c2_tool/issues/67): the `domain_fronting:` YAML block, its `MAPPING_SECTIONS` entry and the doc references are gone. Most CDNs now refuse a mismatched `Host`, so an implementation that only worked against a CDN you control would be the same half-wired state the block represented |
 
 ---
