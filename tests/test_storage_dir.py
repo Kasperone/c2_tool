@@ -31,6 +31,9 @@ def write_config(tmp_path, storage_dir="incoming"):
     cfg_dir = tmp_path / "cfg"
     cfg_dir.mkdir()
     path = cfg_dir / "config.yaml"
+    server = {"input_timeout": None}
+    if storage_dir is not None:
+        server["storage_dir"] = storage_dir
     path.write_text(
         yaml.safe_dump(
             {
@@ -47,7 +50,7 @@ def write_config(tmp_path, storage_dir="incoming"):
                     "proxy": None,
                 },
                 "beacon": {"sleep_seconds": 60, "jitter_percent": 20},
-                "server": {"storage_dir": storage_dir, "input_timeout": None},
+                "server": server,
                 "logging": {"enabled": False, "database": "c2_activity.db"},
                 "transport": {"type": "http", "ws_port": 8765, "ws_path": "/ws"},
                 "profile": None,
@@ -55,6 +58,30 @@ def write_config(tmp_path, storage_dir="incoming"):
         )
     )
     return path
+
+
+def run_server_once(cfg, monkeypatch):
+    """Start and immediately stop the server, returning the handler's storage path."""
+    monkeypatch.setattr(server_module, "_operator_loop", lambda *a, **k: False)
+    old_attrs = (
+        C2Handler.config,
+        C2Handler.session_mgr,
+        C2Handler.activity_log,
+        C2Handler.profile,
+        C2Handler.uri_map,
+    )
+    try:
+        server_module.run_server(cfg, host="127.0.0.1", port=0)
+        return C2Handler.config.server.storage_dir
+    finally:
+        (
+            C2Handler.config,
+            C2Handler.session_mgr,
+            C2Handler.activity_log,
+            C2Handler.profile,
+            C2Handler.uri_map,
+        ) = old_attrs
+        C2Handler.uri_map = None
 
 
 class TestStorageDirResolution:
@@ -101,29 +128,41 @@ class TestStorageDirResolution:
         run_dir = tmp_path / "run"
         run_dir.mkdir()
         monkeypatch.chdir(run_dir)
-        monkeypatch.setattr(server_module, "_operator_loop", lambda *a, **k: False)
 
-        old_attrs = (
-            C2Handler.config,
-            C2Handler.session_mgr,
-            C2Handler.activity_log,
-            C2Handler.profile,
-            C2Handler.uri_map,
-        )
-        try:
-            server_module.run_server(cfg, host="127.0.0.1", port=0)
-            resolved = C2Handler.config.server.storage_dir
-        finally:
-            (
-                C2Handler.config,
-                C2Handler.session_mgr,
-                C2Handler.activity_log,
-                C2Handler.profile,
-                C2Handler.uri_map,
-            ) = old_attrs
-            C2Handler.uri_map = None
+        resolved = run_server_once(cfg, monkeypatch)
 
         expected = tmp_path / "cfg" / "uploads"
         assert expected.is_dir()
         assert not (run_dir / "uploads").exists()
         assert resolved == str(expected)
+
+    def test_omitted_storage_dir_defaults_beside_config(self, tmp_path, monkeypatch):
+        from config import load_config
+
+        cfg = load_config(write_config(tmp_path, storage_dir=None))
+        run_dir = tmp_path / "run"
+        run_dir.mkdir()
+        monkeypatch.chdir(run_dir)
+
+        resolved = run_server_once(cfg, monkeypatch)
+
+        expected = tmp_path / "cfg" / "incoming"
+        assert expected.is_dir()
+        assert not (run_dir / "incoming").exists()
+        assert resolved == str(expected)
+
+    def test_absolute_storage_dir_is_left_unchanged(self, tmp_path, monkeypatch):
+        from config import load_config
+
+        absolute = tmp_path / "elsewhere" / "loot"
+        cfg = load_config(write_config(tmp_path, storage_dir=str(absolute)))
+        run_dir = tmp_path / "run"
+        run_dir.mkdir()
+        monkeypatch.chdir(run_dir)
+
+        resolved = run_server_once(cfg, monkeypatch)
+
+        assert absolute.is_dir()
+        assert not (tmp_path / "cfg" / "loot").exists()
+        assert not (run_dir / "loot").exists()
+        assert resolved == str(absolute)
