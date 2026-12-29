@@ -366,7 +366,7 @@ Thread-safe via `threading.local()` connection per thread.
 - **Coverage is measured and gated.** `python -m pytest --cov` covers `c2/` and
   `config/` — scope in `[tool.coverage.run]`, so the bare flag is the whole command —
   and `[tool.coverage.report].fail_under` in `pyproject.toml` fails the run below
-  51.3% against a measured 51.6%. Treat it as a ratchet: the floor only moves up, and
+  51.3% against a measured 53.2%. Treat it as a ratchet: the floor only moves up, and
   a change that legitimately lowers the total lowers the number in the same PR and
   says why. **The floor sits below the measurement by more than a rounding step
   because the measurement is host-dependent:** six statements in `portscan` (whether

@@ -23,7 +23,7 @@
 > | Operator console | ✅ `sessions` / `use <id>` / `kill <id>` / `prune` / `report` / `help` / `exit`, headless and TTY |
 > | Operator auth | 🔶 **Console-only, opt-in** — `operator_auth.enabled: true` requires a token before the console starts; the implant channel is unchanged (the Fernet key is still its only credential) |
 > | Clean shutdown | ✅ `client kill`, Ctrl-C, `SIGTERM` and `SIGHUP` all close the PTY and stop the SOCKS listener |
-> | Tests | ✅ 724 pytest tests + a loopback smoke test in CI (Python 3.10 and 3.12) |
+> | Tests | ✅ 770 tests (737 passed, 33 skipped on a bare install) + a loopback smoke test in CI (Python 3.10 and 3.12) |
 > | Plugin modules | ✅ 18 functional modules; `portscan`, `enum_local`, `screenshot`, `report` exercised (17 expose `run()`; `persistence` is driven by `client persist`). `loader.py` is the importer |
 > | mTLS | ✅ **Wired** (opt-in) — `mtls.enabled: true` makes the server require a client certificate and the client dial `https://` with the configured CA; `pinned_server_fingerprint` pins the server cert |
 > | WebSocket transport | ✅ **Wired** (opt-in) — `transport.type: websocket` makes both sides use the persistent channel; the implant holds one connection open and the server pushes commands down it. HTTP stays bound for file transfer |
@@ -381,7 +381,7 @@ encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
 
 ```bash
 pip install -r requirements.lock.txt           # exact pins; or -e ".[dev]" for loose
-python -m pytest -q                            # 724 tests; ~9s bare (33 skip), ~22s with the extras installed
+python -m pytest -q                            # 770 tests; 737 passed / 33 skipped bare, 769 / 1 with the extras
 python -m pytest --cov                         # the same suite, plus per-file coverage
 python -m ruff check .                         # pyflakes + E9: real defects only
 python scripts/mypy_baseline.py --check        # type check against the checked-in baseline
@@ -408,7 +408,7 @@ annotations are therefore a checked convention, and the baseline only shrinks.
 Coverage is measured the same way — a ratchet rather than a target. The 3.12 CI leg runs
 `pytest --cov`, which covers `c2/` and `config/` and prints the line ranges no test
 reached, and `[tool.coverage.report].fail_under` in `pyproject.toml` fails the build
-below 51.3% (the tree measures 51.6%). The floor sits a little under the measurement on
+below 51.3% (the tree measures 53.2%). The floor sits a little under the measurement on
 purpose: six statements in `portscan` and `privesc_detect` depend on the host rather
 than the tests, so two Linux machines measured this tree 0.13 points apart. A tighter
 floor would fail on the host, not on the code. A few modules are gated on Windows, macOS

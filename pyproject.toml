@@ -99,12 +99,14 @@ precision = 1
 # whether `connect_ex` raises or returns, and whether `/var/run/docker.sock` exists —
 # and readings have come back 0.13 points apart. The floor is set a little under the
 # lower of them so the gate answers "did coverage drop", not "which machine ran this".
-# It rounds to one decimal, so this fails below 50.25%: 15 statements have to newly go
-# dark to trip it, 2.5x the 6-statement host band and far less than a module losing its
-# tests. Raise it when the number rises — it sat at 47.7 before the browser-data tests
-# took the tree from 48.0 to 50.6, then to 51.3 when the shared platform-data
-# interface and its tests took it to 51.59. A floor left behind stops ratcheting. If a
-# change legitimately lowers the total, lower this in the same PR and say why.
+# It rounds to one decimal, so this fails below 51.25%: roughly 95 of the 4,953
+# measured statements have to newly go dark to trip it, far above the 6-statement host
+# band and far less than a module losing its tests. Raise it when the number rises —
+# it sat at 47.7 before the browser-data tests took the tree from 48.0 to 50.6, then
+# to 51.3 when the shared platform-data interface took it to 51.59. A floor left
+# behind stops ratcheting: the tree now measures 53.2% against 51.3, a 1.88-point
+# margin of about 93 statements, so the next step up is due. If a change legitimately
+# lowers the total, lower this in the same PR and say why.
 #
 # This is a floor on the TOTAL, not a per-file demand. `screenshot`, `keylogger`,
 # `webcam_capture` and `browser_cookies` are gated on Windows, macOS or root and can
