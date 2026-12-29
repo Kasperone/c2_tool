@@ -413,7 +413,11 @@ each `client …` prefix hands to its module.
 
 ## Known defects still open
 
-1. **Mismatched keys look like a hang.** Mitigated: the client warns on HTTP 400.
+1. **Mismatched keys are loud on both sides, not a hang.** The client prints a
+   one-shot warning naming `encryption.key` on the first HTTP 400, and the server
+   names `encryption.key` once per source address instead of re-dumping the
+   undecryptable token on every poll. The implant keeps polling (a key can be
+   fixed without redeploying); both consoles now say which side is out of sync.
 2. ~~**Each client start is a new session, and the dead one stayed active.**~~ **Fixed.**
    Session ids are still `user@host@epoch`, but the lifecycle is now explicit:
    `sessions` shows last-beacon age and queued-command count, `kill <id>` and

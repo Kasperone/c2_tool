@@ -217,3 +217,56 @@ class TestUnimplementedMethods:
         # No stdlib 501 HTML page, and no body at all for HEAD.
         assert h.wfile.getvalue() == b""
 
+
+class TestKeyMismatchWarning:
+    """#140: a wrong encryption.key is named, once per source, not re-dumped.
+
+    The old line repeated the full query string (the Fernet token) on every
+    failed beacon and never said which knob was wrong. The server now names
+    `encryption.key` like the client does, and says it once per source address.
+    """
+
+    def _drive(self, minimal_config, addr="127.0.0.1"):
+        import io
+
+        h = object.__new__(C2Handler)
+        h.path = "/book?isbn=not-a-valid-token"
+        h.config = minimal_config
+        h.profile = None
+        h.client_address = (addr, 12345)
+        h.wfile = io.BytesIO()
+        h.status = None
+
+        def send_response(code, message=None):
+            h.status = code
+
+        h.send_response = send_response
+        h.send_header = lambda key, value: None
+        h.end_headers = lambda: None
+        return h
+
+    def test_bad_key_names_the_cause_and_not_the_token(self, minimal_config, capsys):
+        C2Handler._warned_bad_key = set()
+        h = self._drive(minimal_config)
+        C2Handler._handle_cmd_request(h)
+        out = capsys.readouterr().out
+        assert h.status == 400
+        assert "encryption.key" in out
+        assert "not-a-valid-token" not in out
+
+    def test_bad_key_is_warned_once_per_source(self, minimal_config, capsys):
+        C2Handler._warned_bad_key = set()
+        C2Handler._handle_cmd_request(self._drive(minimal_config))
+        capsys.readouterr()
+        C2Handler._handle_cmd_request(self._drive(minimal_config))
+        assert capsys.readouterr().out == ""
+
+    def test_roadmap_no_longer_claims_a_hang(self):
+        import pathlib
+
+        text = (
+            pathlib.Path(__file__).resolve().parent.parent / "FEATURE_ROADMAP.md"
+        ).read_text(encoding="utf-8")
+        assert "look like a hang" not in text
+        assert "encryption.key" in text
+
