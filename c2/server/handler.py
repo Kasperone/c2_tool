@@ -187,7 +187,20 @@ class C2Handler(BaseHTTPRequestHandler):
             self._http_response(400, request_type="file_request")
             return
 
+        # Cap the download like PUT and POST cap uploads: the implant holds the
+        # channel's only credential, so a multi-gigabyte path it names must not
+        # be read into memory in one shot (#47 closed that for uploads, #137 for
+        # the GET download).
+        limit = self._max_upload_bytes()
         try:
+            size = os.path.getsize(filepath)
+            if limit and size > limit:
+                console.say(
+                    f"Refusing download of {size} bytes "
+                    f"(limit {limit}) from {self.client_address[0]}"
+                )
+                self._http_response(413, request_type="file_request")
+                return
             with open(filepath, "rb") as f:
                 payload = self.cipher.encrypt(f.read())
         except (FileNotFoundError, OSError):

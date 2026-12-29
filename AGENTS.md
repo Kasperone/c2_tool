@@ -407,7 +407,10 @@ Thread-safe via `threading.local()` connection per thread.
   decrypted before writing to a `.part` file and `os.replace()`d into place, so a failed
   upload never leaves a truncated file. The POST path (`/inventory`, `/title`) shares
   the same cap and the same header guards: non-numeric or negative lengths are `400`,
-  invalid UTF-8 is `400`, and `200` is only sent after the body decrypts.
+  invalid UTF-8 is `400`, and `200` is only sent after the body decrypts. The GET
+  download path (`/author`) shares the same cap: `os.path.getsize()` is checked
+  before `f.read()`, and a file over the limit is refused with `413` rather than
+  read into memory. The implant reports a `413` download as a distinct refusal.
 - `INPUT_TIMEOUT` + `KEEP_ALIVE_CMD` mitigate Azure/hosting idle-connection kills (~4min).
 - **Operator output has exactly one path: `c2.server.console`.** `ThreadingMixIn` gives
   every HTTP request its own thread, `serve_forever` has one, each WebSocket connection
