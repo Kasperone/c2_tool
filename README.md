@@ -344,11 +344,16 @@ Being honest about the edges: several modules are Linux-first, `keylogger` needs
 `input` group access to `/dev/input/event*`, and Chrome data decryption is limited by
 the shared `c2/modules/_platform_data.py` interface. `credharvest chrome` and
 `browser_cookies` both call its `unprotect()` helper: legacy Windows DPAPI blobs can be
-decrypted, while modern Chrome AES-GCM blobs and Linux/macOS values remain protected by
-key derivation that is not implemented here. `credharvest chrome` therefore falls back
-to `[encrypted] N bytes` and `browser_cookies` falls back to base64 ciphertext rather
-than claiming plaintext. `activity_report` reads the server's SQLite log, so it runs at
-the **operator console** as `report [mode]`, not on the implant.
+decrypted, while modern Chrome AES-GCM blobs (whose key lives in `Local State`) and
+Linux/macOS values remain protected by key derivation that is not implemented here.
+There is no dedicated macOS browser-data helper; both non-Windows platforms report
+`unsupported` and `browser_cookies` returns base64 ciphertext. `credharvest chrome`
+falls back to `[encrypted] N bytes` rather than claiming plaintext. Browser-data
+processing needs no third-party package: it uses stdlib `sqlite3`, `tempfile`,
+`base64`, and `ctypes` (Windows DPAPI only). `keyring` is not used, and `cryptography`
+is a project dependency only for transport encryption (`c2/crypto/encryption.py`).
+`activity_report` reads the server's SQLite log, so it runs at the **operator console**
+as `report [mode]`, not on the implant.
 
 ### Writing a module
 

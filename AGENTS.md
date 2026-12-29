@@ -460,9 +460,12 @@ Thread-safe via `threading.local()` connection per thread.
 - Windows Chrome blobs: `browser_cookies` and `credharvest` both call the shared
   `c2.modules._platform_data.unprotect()` interface. It decrypts legacy DPAPI blobs
   (`CryptUnprotectData`) on Windows; `browser_cookies` falls back to base64 for anything
-  else, including modern AES-GCM cookies, and `credharvest` reports passwords as
-  `[encrypted] N bytes`. Linux and macOS return `unsupported` because key derivation is
-  not implemented.
+  else, including modern AES-GCM cookies whose key is stored in `Local State`, and
+  `credharvest` reports passwords as `[encrypted] N bytes`. Linux and macOS return
+  `unsupported` because key derivation is not implemented, and there is no dedicated
+  macOS helper. Browser-data processing imports only the standard library (`sqlite3`,
+  `base64`, `tempfile`, `ctypes` for Windows DPAPI); it does not use `keyring`, and
+  `cryptography` is only imported by `c2/crypto/encryption.py` for transport.
 
 ## Security Sensitivities
 

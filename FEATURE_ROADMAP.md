@@ -56,10 +56,10 @@ All dispatched from `c2/client/client.py` and reachable from the operator consol
 | `portscan` | `client scan` | threaded TCP connect |
 | `screenshot` | `client screenshot` | GDI / screencapture / scrot; Windows writes PNG via Pillow when present, otherwise a real BMP (`Pillow` is in no dependency list, so the fallback is the normal path) |
 | `keylogger` | `client keylog` | Linux needs root or `input` group |
-| `credharvest` | `client credharvest` | uses shared `_platform_data.unprotect()`; legacy Windows DPAPI can decrypt, otherwise passwords stay `[encrypted] N bytes` |
+| `credharvest` | `client credharvest` | uses shared `_platform_data.unprotect()`; legacy Windows DPAPI can decrypt, otherwise (Linux/macOS and modern AES-GCM) passwords stay `[encrypted] N bytes` |
 | `rportfwd` | `client rportfwd` | reverse port forward |
 | `enum_local` | `client enum` | |
-| `browser_cookies` | `client cookies` | shared `_platform_data.unprotect()` for legacy Windows DPAPI blobs; Linux/macOS and modern AES-GCM values come back base64-encoded |
+| `browser_cookies` | `client cookies` | shared `_platform_data.unprotect()` for legacy Windows DPAPI blobs; Linux/macOS (no dedicated macOS helper) and modern AES-GCM values come back base64-encoded; stdlib-only processing |
 | `clipboard_monitor` | `client clipboard` | needs `pyperclip`, which is the `[clipboard]` extra, not a core dependency |
 | `host_discovery` | `client host_discovery` | |
 | `privesc_detect` | `client privesc` | |
@@ -401,7 +401,9 @@ each `client …` prefix hands to its module.
    `unavailable` and `browser_cookies` falls back to base64. There is no dedicated
    macOS helper and no Linux/macOS key derivation, so those platforms report
    `unsupported`; cookie values come back base64-encoded and `credharvest` passwords
-   stay `[encrypted] N bytes`.
+   stay `[encrypted] N bytes`. No third-party dependency is involved: processing uses
+   stdlib `sqlite3`/`base64`/`tempfile` and Windows `ctypes`; `keyring` is absent and
+   `cryptography` serves transport encryption only.
 4. ~~**No type checker in CI.**~~ **Fixed in #79.** `mypy` runs against a checked-in
    baseline (`mypy_baseline.txt`), so a new error fails the build while the known ones
    do not block, and fixing one deletes its line. The clusters the issue named — the
