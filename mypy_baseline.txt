@@ -7,7 +7,6 @@
 # an entry that no longer reproduces, so fixing one means deleting its line.
 # Regenerate with `python scripts/mypy_baseline.py --update`, and read the diff:
 # a new line is a new defect, not a formality.
-c2/client/client.py:assignment: Incompatible types in assignment (expression has type "BufferedReader[_BufferedReaderStream]", variable has type "BufferedWriter[_BufferedWriterStream]")
 c2/logging/activity_log.py:assignment: Incompatible default for parameter "session_id" (default has type "None", parameter has type "int")
 c2/logging/activity_log.py:assignment: Incompatible default for parameter "session_id" (default has type "None", parameter has type "int")
 c2/modules/activity_report.py:index: Unsupported target for indexed assignment ("Collection[str]")
