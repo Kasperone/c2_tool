@@ -97,17 +97,18 @@ rather than the tests — whether `connect_ex` raises or returns a refusal (`por
 and whether `/var/run/docker.sock` exists (`privesc_detect`) — and readings have come
 back 0.13 points apart. A floor within a rounding step of the measurement would make
 the gate answer "which machine ran this" instead of "did coverage drop". The current
-floor of 51.3 against a measured 53.2 leaves a margin of 1.88 points — about 93 of the
-4,953 measured statements — so roughly 95 statements have to newly go dark before the
-gate trips. That is well above the six-statement host band and far less than a module
-losing its tests.
+floor of 51.3 against a measured 53.18% (displayed 53.2%) leaves a margin of 1.88
+points — about 93 of the 4,953 measured statements. Coverage rounds to one decimal
+before the comparison, so the gate trips below 51.25%: 96 statements have to newly go
+dark to fail it. That is well above the six-statement host band and far less than a
+module losing its tests.
 
 It is a ratchet: **raise it when the number rises.** It sat at 46.8 until #99 added
 `c2/version.py` and moved the total up, then at 47.7 until the browser-data tests took
-it to 50.6, then at 51.3 when the shared platform-data interface (#109) took it to
-51.59. The tree now measures 53.2% against that 51.3 floor; a floor left behind stops
-ratcheting. If a change legitimately lowers the total, lower it in the same PR and say
-why.
+the total to 50.56% and the floor to 50.3, then at 51.3 when the shared platform-data
+interface (#109) took it to 51.59. The tree now measures 53.2% against that 51.3
+floor; a floor left behind stops ratcheting. If a change legitimately lowers the
+total, lower it in the same PR and say why.
 
 **Do not "fix" a low per-file number by deleting its tests.** Several modules are
 gated on a platform or a privilege a Linux CI runner does not have:

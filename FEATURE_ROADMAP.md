@@ -362,8 +362,8 @@ each `client …` prefix hands to its module.
     no coverage installed, and therefore that measuring coverage changes nothing
     about what the tests do. **The issue's suggested "report first, decide on a gate
     later" is honoured in the config rather than by waiting:** the baseline was read
-    and the floor set in the same change. **The floor is 0.3 under the measurement,
-    not 0.07, because the measurement is host-dependent:** six statements in
+    and the floor set in the same change. **The floor is 1.88 points under the
+    measurement, not 0.07, because the measurement is host-dependent:** six statements in
     `portscan` (whether `connect_ex` raises or returns) and `privesc_detect` (whether
     `/var/run/docker.sock` exists) depend on the machine, and readings have come back
     0.13 points apart. A floor inside that band would answer "which runner is this"
@@ -374,9 +374,10 @@ each `client …` prefix hands to its module.
     browser-data tests took the total to 50.56%, and then to 51.3 after the shared
     platform-data interface and its tests took it to 51.59%. The tree now measures
     53.2% against that 51.3 floor — a 1.88-point margin, about 93 of the 4,953
-    measured statements — so the floor is due its next step up. A floor left behind
-    stops ratcheting. The gate is on the **total**, not per file, because `screenshot`,
-    `keylogger`, `webcam_capture` and `browser_cookies` are gated on Windows, macOS or
+    measured statements. The rounded gate trips below 51.25%, after 96 statements
+    newly go dark. A floor left behind stops ratcheting. The gate is on the **total**,
+    not per file, because `screenshot`, `keylogger`, `webcam_capture` and
+    `browser_cookies` are gated on Windows, macOS or
     root and their numbers describe the runner; the docs say so, so the next person
     does not "fix" one by deleting its tests.
 
