@@ -115,8 +115,10 @@ educational use only.
 - Modify `c2/crypto/encryption.py` except to fix a real defect — it is the security core
 
 `FEATURE_ROADMAP.md` → "Fixed" records why the `data:` profile block, the
-`domain_fronting:` block and the remote module loader were removed (#82, #67, #81), and
-what each one would need to come back.
+`domain_fronting:` block, the remote module loader and the persistence enable
+flags were removed (#82, #67, #81, #123), and what each one would need to come
+back. The `persistence:` section stays: it supplies `systemd_service_name` and
+`task_name` for `client persist`.
 
 `mtls:` and `transport:` **are** read (see `c2/transport/mtls.py` and
 `c2/transport/selection.py`), so deleting them as "dead" config removes live behaviour.

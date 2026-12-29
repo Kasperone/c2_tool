@@ -22,7 +22,7 @@
 | 1 | Beaconing with jitter | `c2/client/beacon.py` → `jittered_sleep()` | ✅ ±jitter% per poll |
 | 2 | Activity logging | `c2/logging/activity_log.py` → `ActivityLog` | ✅ SQLite, 3 tables |
 | 3 | Interactive PTY | `c2/client/pty_shell.py` → `PTYSession` | ✅ `client pty start` |
-| 4 | Persistence modules | `c2/modules/persistence.py` | ✅ via `client persist` — note it has no `run()`, it is not a loader plugin |
+| 4 | Persistence modules | `c2/modules/persistence.py` | ✅ via `client persist` — note it has no `run()`, it is not a loader plugin. Config only supplies `systemd_service_name` / `task_name`; the four enable flags were unread and are gone (#123) |
 | 5 | Payload generation | `payloads/generator.py` | ✅ PyInstaller exe/onefile/onedir + a PS **download-stager**. See caveat below |
 
 **Note on #5:** `--ps-stager` produces `Invoke-WebRequest` + `Start-Process` — a
@@ -377,6 +377,20 @@ each `client …` prefix hands to its module.
     `keylogger`, `webcam_capture` and `browser_cookies` are gated on Windows, macOS or
     root and their numbers describe the runner; the docs say so, so the next person
     does not "fix" one by deleting its tests.
+
+20. ~~**The persistence config block's four enable flags were read by nothing.**~~
+    **Deleted.** `default.yaml` documented `cron`, `systemd`, `registry_run` and
+    `scheduled_task` as if they selected behaviour. `_handle_persistence()`
+    dispatched on the operator command (`client persist cron|systemd|registry|task`)
+    and never consulted those keys; only `systemd_service_name` and `task_name`
+    were read. Setting a flag to `true` installed nothing, and `false` prevented
+    nothing. The flags are gone, the two name keys stay, and
+    `tests/test_config.py::TestPersistenceFlagsStayRemoved` fails if a flag
+    returns to the bundled YAML or if shipping code starts reading one.
+    **Why delete rather than wire:** persistence is an explicit operator action
+    at engagement time, so a config-level enable flag has no moment to act on.
+    Same reasoning as Fixed #12 and Fixed #15: deleting is reversible, a
+    half-wired block is not.
 
 ---
 

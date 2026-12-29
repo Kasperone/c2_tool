@@ -193,6 +193,7 @@ server:
 logging:
   enabled: true
   database: "c2_activity.db"
+persistence: { systemd_service_name: "sysupdate", task_name: "SystemHealthMonitor" }  # names for `client persist`; method is the operator command
 transport: { type: "http", ws_port: 8765, ws_path: "/ws" }  # type: http | websocket
 operator_auth: { enabled: false, database: "operators.db", token: null }
 mtls: { enabled: false, ca_cert: null, server_cert: null, pinned_server_fingerprint: null, ... }
