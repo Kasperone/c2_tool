@@ -258,6 +258,10 @@ class TestEveryProfileKeyHasAReader:
         "enabled",
         "list",
         "post_key",
+        "response_status",
+        "response_headers",
+        "response_body",
+        "default_response",
     }
     METADATA_KEYS = {"description"}
     PROFILE_READERS = (
@@ -273,7 +277,7 @@ class TestEveryProfileKeyHasAReader:
         if isinstance(node, dict):
             for key, value in node.items():
                 keys.add(key)
-                if key == "headers":
+                if key in ("headers", "response_headers"):
                     continue
                 TestEveryProfileKeyHasAReader._collect_keys(value, keys)
         elif isinstance(node, list):
@@ -286,7 +290,7 @@ class TestEveryProfileKeyHasAReader:
             for key, value in node.items():
                 if key == target:
                     return True
-                if key == "headers":
+                if key in ("headers", "response_headers"):
                     continue
                 if TestEveryProfileKeyHasAReader._has_key(value, target):
                     return True
