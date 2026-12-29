@@ -869,7 +869,6 @@ http:
   request:
     uri_pattern: "/api/v3/healthcheck"
     uri_random_suffix: true
-    method: GET
     headers:
       User-Agent: "CorpApp/2.1"
       Accept: "application/json"
@@ -882,7 +881,6 @@ http:
 
   response:
     uri_pattern: "/api/v3/events"
-    method: POST
     headers:
       Content-Type: "application/json"
     post_key: "events"
@@ -890,19 +888,16 @@ http:
   file_request:
     uri_pattern: "/api/v3/assets"
     uri_random_suffix: true
-    method: GET
     headers:
       Accept: "*/*"
 
   file_upload:
     uri_pattern: "/api/v3/upload"
-    method: PUT
     headers:
       Content-Type: "application/octet-stream"
 
   cwd_response:
     uri_pattern: "/api/v3/status"
-    method: POST
     headers:
       Content-Type: "application/json"
     post_key: "status"

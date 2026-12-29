@@ -137,3 +137,72 @@ class TestProfileDataBlockStaysRemoved:
             if hit:
                 offenders.append(f"{path}: {hit}")
         assert not offenders, offenders
+
+class TestEveryProfileKeyHasAReader:
+    """#124: a profile key nobody reads is a decoy in the file operators copy.
+
+    `method:` sat under every request block and no Python file read it: the
+    client hardcoded the verb and the server routed by `do_GET`/`do_POST`/
+    `do_PUT`, so editing it changed nothing. The guard collects every config
+    key in the shipped profiles (skipping header names, which are free-form)
+    and requires each one to appear as a string literal in the shipping code —
+    or be a documented metadata key. A newly added unread key fails here.
+    """
+
+    METADATA_KEYS = {"description"}
+    PROFILES = sorted(p.stem for p in (REPO_ROOT / "config" / "profiles").glob("*.yaml"))
+
+    @staticmethod
+    def _collect_keys(node, keys, in_headers=False):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if in_headers:
+                    continue
+                keys.add(key)
+                if key == "headers":
+                    continue
+                TestEveryProfileKeyHasAReader._collect_keys(value, keys)
+        elif isinstance(node, list):
+            for item in node:
+                TestEveryProfileKeyHasAReader._collect_keys(item, keys)
+
+    @staticmethod
+    def _string_literals_in_shipping_code():
+        import ast
+
+        literals = set()
+        sources = [
+            p
+            for sub in ("c2", "config", "payloads")
+            for p in (REPO_ROOT / sub).rglob("*.py")
+        ]
+        sources += [
+            REPO_ROOT / n
+            for n in ("run_server.py", "run_client.py", "generate_payload.py")
+        ]
+        for path in sources:
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="ignore"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    literals.add(node.value)
+        return literals
+
+    @pytest.mark.parametrize("name", PROFILES)
+    def test_every_key_is_read_by_a_shipping_module(self, name):
+        keys = set()
+        self._collect_keys(load_profile(name), keys)
+        literals = self._string_literals_in_shipping_code()
+        unread = sorted(
+            key for key in keys - self.METADATA_KEYS if key not in literals
+        )
+        assert not unread, (
+            f"profile {name!r} has keys no shipping module reads: {unread}. "
+            "Wire them up with a real test or delete them."
+        )
+
+    @pytest.mark.parametrize("name", PROFILES)
+    def test_method_key_stays_removed(self, name):
+        text = (REPO_ROOT / "config" / "profiles" / f"{name}.yaml").read_text(encoding="utf-8")
+        assert not [
+            line for line in text.splitlines() if line.strip().startswith("method:")
+        ]
