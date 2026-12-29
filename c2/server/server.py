@@ -64,12 +64,17 @@ def run_server(
         )
 
     server_cfg = cfg.get("server") or {}
-    storage = server_cfg.get("storage_dir") or "incoming"
+    # Relative paths belong beside the config file, like logging.database and
+    # operator_auth.database. Store the resolved path on the config the handler
+    # reads so uploads land where the server created the directory no matter
+    # which directory either process was started from.
+    storage = cfg.resolve_path(server_cfg.get("storage_dir") or "incoming")
     if not path.isdir(storage):
         try:
             makedirs(storage, exist_ok=True)
         except OSError as exc:
             raise ConfigError(f"cannot create storage_dir '{storage}': {exc}") from exc
+    cfg.set("server.storage_dir", storage)
 
     log_cfg = cfg.get("logging") or {}
     activity_log = None

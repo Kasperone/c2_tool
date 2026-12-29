@@ -39,9 +39,10 @@ class Config:
     def source_path(self) -> str | None:
         """Absolute path of the YAML file this Config came from, or None.
 
-        Relative paths in the config (notably `logging.database`) are resolved
-        against this file's directory, not the process CWD: the database belongs
-        next to the config that names it, wherever the operator started the server.
+        Relative paths in the config (notably `logging.database` and
+        `server.storage_dir`) are resolved against this file's directory, not the
+        process CWD: those files belong next to the config that names them,
+        wherever the operator started the server.
         """
         return object.__getattribute__(self, "_source_path")
 
