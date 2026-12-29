@@ -851,6 +851,9 @@ C2_PROFILE=jquery_cdn python run_server.py
 4. **Random suffixes** — Every request gets a `?v=randomstring` appended to look
    like cache-busting
 
+The HTTP verb is fixed by the protocol (GET to poll and download, POST for
+output and cwd, PUT for upload). Profiles shape URIs and headers only.
+
 ### Built-in Profiles
 
 - **jquery_cdn** — Mimics cdnjs.cloudflare.com jQuery requests
@@ -869,7 +872,6 @@ http:
   request:
     uri_pattern: "/api/v3/healthcheck"
     uri_random_suffix: true
-    method: GET
     headers:
       User-Agent: "CorpApp/2.1"
       Accept: "application/json"
@@ -882,7 +884,6 @@ http:
 
   response:
     uri_pattern: "/api/v3/events"
-    method: POST
     headers:
       Content-Type: "application/json"
     post_key: "events"
@@ -890,19 +891,16 @@ http:
   file_request:
     uri_pattern: "/api/v3/assets"
     uri_random_suffix: true
-    method: GET
     headers:
       Accept: "*/*"
 
   file_upload:
     uri_pattern: "/api/v3/upload"
-    method: PUT
     headers:
       Content-Type: "application/octet-stream"
 
   cwd_response:
     uri_pattern: "/api/v3/status"
-    method: POST
     headers:
       Content-Type: "application/json"
     post_key: "status"

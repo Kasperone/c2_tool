@@ -264,6 +264,10 @@ Profiles in `config/profiles/*.yaml` define:
 - Header dicts with `_rotation` lists (User-Agent, Accept-Language, Referer)
 - `post_key` for POST request form fields
 
+The HTTP verb is fixed by the protocol (GET for poll and file download, POST for
+output/cwd, PUT for upload); the handler's `do_GET`/`do_POST`/`do_PUT` routing enforces
+one verb per path. Profiles shape URIs and headers only — there is no `method:` key.
+
 Activate via `profile: jquery_cdn` in default.yaml or `C2_PROFILE` env var.
 
 ## Transports
