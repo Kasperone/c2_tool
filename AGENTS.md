@@ -386,7 +386,9 @@ Thread-safe via `threading.local()` connection per thread.
 - Uploads are capped by `server.max_upload_bytes` (default 64 MiB) and refused with
   `413` **before** the body is read — an unbounded `Content-Length` is an OOM. Bodies are
   decrypted before writing to a `.part` file and `os.replace()`d into place, so a failed
-  upload never leaves a truncated file.
+  upload never leaves a truncated file. The POST path (`/inventory`, `/title`) shares
+  the same cap and the same header guards: non-numeric or negative lengths are `400`,
+  invalid UTF-8 is `400`, and `200` is only sent after the body decrypts.
 - `INPUT_TIMEOUT` + `KEEP_ALIVE_CMD` mitigate Azure/hosting idle-connection kills (~4min).
 - **Operator output has exactly one path: `c2.server.console`.** `ThreadingMixIn` gives
   every HTTP request its own thread, `serve_forever` has one, each WebSocket connection

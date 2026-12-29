@@ -286,11 +286,41 @@ class C2Handler(BaseHTTPRequestHandler):
         content_length = self.headers.get("Content-Length")
         if not content_length:
             console.say("Missing Content-Length in POST")
+            self._http_response(400)
             return ""
 
-        self._http_response(200)
-        content_length = int(content_length)
-        client_data = self.rfile.read(content_length).decode()
+        # Parse before trusting it: a non-numeric header used to raise
+        # ValueError inside the request thread, after a 200 had already gone out.
+        try:
+            body_length = int(content_length)
+        except (TypeError, ValueError):
+            console.say(f"Invalid Content-Length in POST: {content_length!r}")
+            self._http_response(400)
+            return ""
+
+        if body_length < 0:
+            self._http_response(400)
+            return ""
+
+        # A POST body is an upload in every sense that matters: apply the same
+        # cap PUT enforces, before reading a single byte. Otherwise a hostile
+        # Content-Length can block the handler thread buffering gigabytes.
+        limit = self._max_upload_bytes()
+        if limit and body_length > limit:
+            console.say(
+                f"Refusing POST of {body_length} bytes "
+                f"(limit {limit}) from {self.client_address[0]}"
+            )
+            self._http_response(413)
+            return ""
+
+        raw_data = self.rfile.read(body_length)
+        try:
+            client_data = raw_data.decode()
+        except UnicodeDecodeError:
+            console.say("Invalid UTF-8 in POST body")
+            self._http_response(400)
+            return ""
 
         # Use the profile's post_key for this request type if available, else the config default
         response_key = self.config.http.response_key
@@ -302,10 +332,15 @@ class C2Handler(BaseHTTPRequestHandler):
         client_data = unquote_plus(client_data)
 
         try:
-            return self.cipher.decrypt(client_data.encode()).decode()
+            plaintext = self.cipher.decrypt(client_data.encode()).decode()
         except Exception:
             console.say("Failed to decrypt POST data")
+            self._http_response(400)
             return ""
+
+        # Only tell the implant its result was accepted once it really was.
+        self._http_response(200)
+        return plaintext
 
     def _http_response(self, code: int):
         self.send_response(code)
