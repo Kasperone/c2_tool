@@ -500,10 +500,14 @@ class TestCommandParity:
         assert sessions.last_seen == {}
         assert sessions.pending_commands == {}
         assert sessions.active_session_id == 1
-        assert log.get_events() and any(
-            e["event_type"] == "session_killed" and "client kill" in e["detail"]
-            for e in log.get_events()
-        )
+        # kill_session() drops the record before writing the activity event, so
+        # waiting for the session to disappear alone races the event insert.
+        assert wait_for(
+            lambda: any(
+                e["event_type"] == "session_killed" and "client kill" in e["detail"]
+                for e in log.get_events()
+            )
+        ), log.get_events()
 
 
 @needs_websockets
