@@ -158,7 +158,8 @@ class C2Handler(BaseHTTPRequestHandler):
             # `cd` answers on its own endpoint: still update the operator prompt,
             # but record it too, or the engagement log silently loses every
             # directory change (#39). A body we could not decrypt must not blank
-            # the prompt or write a phantom row (#120).
+            # the prompt or write a phantom row (#120). None means the POST
+            # failed; "" is a successful decrypt of empty plaintext.
             new_cwd = self._handle_post_data("cwd_response")
             if new_cwd is None:
                 return
@@ -171,9 +172,10 @@ class C2Handler(BaseHTTPRequestHandler):
     def _record_output(self, request_type: str) -> None:
         """Read a response POST, print it, and pair it with its command row.
 
-        A body that could not be read or decrypted returns None: there is no
-        result to print or record, and logging an empty string would either
-        steal the next command's output or insert a command-less junk row.
+        None means there is no usable body (missing Content-Length or a body
+        that will not decrypt). Recording that as "" would either steal the
+        next command's output or insert a command-less junk row. A successful
+        decrypt of empty plaintext is still a result and is printed and logged.
         """
         data = self._handle_post_data(request_type)
         if data is None:
@@ -307,11 +309,11 @@ class C2Handler(BaseHTTPRequestHandler):
         except (TypeError, ValueError):
             console.say(f"Invalid Content-Length in POST: {content_length!r}")
             self._http_response(400)
-            return ""
+            return None
 
         if body_length < 0:
             self._http_response(400)
-            return ""
+            return None
 
         # A POST body is an upload in every sense that matters: apply the same
         # cap PUT enforces, before reading a single byte. Otherwise a hostile
@@ -323,7 +325,7 @@ class C2Handler(BaseHTTPRequestHandler):
                 f"(limit {limit}) from {self.client_address[0]}"
             )
             self._http_response(413)
-            return ""
+            return None
 
         raw_data = self.rfile.read(body_length)
         try:
@@ -331,7 +333,7 @@ class C2Handler(BaseHTTPRequestHandler):
         except UnicodeDecodeError:
             console.say("Invalid UTF-8 in POST body")
             self._http_response(400)
-            return ""
+            return None
 
         # Use the profile's post_key for this request type if available, else the config default
         response_key = self.config.http.response_key
