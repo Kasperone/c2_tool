@@ -174,3 +174,46 @@ class TestClientKillDropsTheSession:
         assert list(sessions.sessions) == [1]
         assert sessions.last_seen
 
+
+class TestUnimplementedMethods:
+    """#139: unimplemented methods must not leak a 501 page or an access log.
+
+    `log_request()` suppressed the GET/POST/PUT log line, but the stdlib's
+    fallback for a missing `do_<METHOD>` calls `send_error(501)` → `log_error()`
+    → `log_message()`, which was not overridden. A scanner sending HEAD or
+    OPTIONS got an HTML error page and a stderr line the protocol paths never
+    emit.
+    """
+
+    def _make(self, minimal_config, method="HEAD", path="/"):
+        import io
+
+        h = object.__new__(C2Handler)
+        h.path = path
+        h.config = minimal_config
+        h.profile = None
+        h.client_address = ("127.0.0.1", 12345)
+        h.wfile = io.BytesIO()
+        h.command = method
+        h.status = None
+
+        def send_response(code, message=None):
+            h.status = code
+
+        h.send_response = send_response
+        h.send_header = lambda key, value: None
+        h.end_headers = lambda: None
+        return h
+
+    def test_log_message_writes_nothing(self, capsys):
+        C2Handler.log_message(object.__new__(C2Handler), "code %d, message %s", 501, "Unsupported method ('HEAD')")
+        assert capsys.readouterr().err == ""
+
+    @pytest.mark.parametrize("method", ["HEAD", "OPTIONS", "DELETE", "PATCH", "TRACE", "CONNECT"])
+    def test_unimplemented_method_is_a_quiet_404(self, minimal_config, method):
+        h = self._make(minimal_config, method)
+        getattr(C2Handler, f"do_{method}")(h)
+        assert h.status == 404
+        # No stdlib 501 HTML page, and no body at all for HEAD.
+        assert h.wfile.getvalue() == b""
+

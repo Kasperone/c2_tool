@@ -91,6 +91,28 @@ class C2Handler(BaseHTTPRequestHandler):
             return self.path == self.uri_map.get(uri_map_key, "/")
         return self.path.startswith(base_uri)
 
+    def _handle_unsupported_method(self):
+        """Answer any HTTP method the protocol does not speak, quietly.
+
+        The stdlib's fallback for a missing `do_<METHOD>` is `send_error(501)`,
+        which emits an HTML error page and an access-log line through
+        `log_message()`. A scanner that sends HEAD or OPTIONS should get the
+        same shaped 404 an unknown GET path gets, not a banner that names
+        Python's http.server.
+        """
+        console.say(
+            f"{self.client_address[0]} accessed {self.path} "
+            f"via {getattr(self, 'command', '?')}"
+        )
+        self._http_response(404)
+
+    do_HEAD = _handle_unsupported_method
+    do_OPTIONS = _handle_unsupported_method
+    do_DELETE = _handle_unsupported_method
+    do_PATCH = _handle_unsupported_method
+    do_TRACE = _handle_unsupported_method
+    do_CONNECT = _handle_unsupported_method
+
     def do_GET(self):
         self._init_uri_map()
 
@@ -404,8 +426,14 @@ class C2Handler(BaseHTTPRequestHandler):
                 self.send_header(key, value)
             self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
-        if payload:
+        # A HEAD reply advertises the same headers but carries no body.
+        if payload and getattr(self, "command", "") != "HEAD":
             self.wfile.write(payload)
 
     def log_request(self, code="-", size="-"):
+        return
+
+    def log_message(self, format, *args):
+        # `send_error()` (the stdlib 501 fallback) logs through this, not
+        # `log_request()`. No-op it too so no path leaks an access-log line.
         return

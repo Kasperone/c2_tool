@@ -65,7 +65,9 @@ educational use only.
   are overridden by profiles; changing the scheme means updating `default.yaml`, the
   profile YAMLs, and the handler routing together
 - Uploads are sanitized with `path.basename()` to block path traversal
-- The handler overrides `log_request()` to suppress access logs (stealth requirement)
+- The handler overrides `log_request()` and `log_message()` to suppress access logs,
+  and answers unimplemented HTTP methods with a shaped 404 instead of the stdlib 501
+  page (stealth requirement)
 - Wrap network and I/O in `try/except` and post the error back rather than crashing —
   the client must never die on a network error
 - Type annotations throughout; keep new code Pyright-friendly
