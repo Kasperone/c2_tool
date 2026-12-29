@@ -53,7 +53,14 @@ def main(argv: list[str] | None = None):
         )
         hidden = cfg.payload.get("hidden_imports", []) or []
         icon = args.icon or cfg.payload.get("icon")
-        output_format = args.format or cfg.payload.get("output_format") or "exe"
+        # `--format` wins when given; otherwise the config key is the default.
+        # Use `is not None` rather than `or` so a falsy invalid value (false, 0,
+        # "") is rejected instead of silently becoming exe.
+        if args.format is not None:
+            output_format = args.format
+        else:
+            configured = cfg.payload.get("output_format")
+            output_format = "exe" if configured is None else configured
         if output_format not in ("exe", "onefile", "onedir"):
             parser.error(
                 f"invalid payload.output_format {output_format!r} "
