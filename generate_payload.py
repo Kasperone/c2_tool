@@ -15,8 +15,8 @@ def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(description="Generate C2 payload")
     parser.add_argument("-c", "--config", default=None, help="Config file path")
     parser.add_argument(
-        "-f", "--format", default="exe", choices=["exe", "onefile", "onedir"],
-        help="Output format (default: exe)"
+        "-f", "--format", default=None, choices=["exe", "onefile", "onedir"],
+        help="Output format (default: payload.output_format in the config, else exe)"
     )
     parser.add_argument("-o", "--output", default="c2_client", help="Output name")
     parser.add_argument("-i", "--icon", default=None, help="Icon file path")
@@ -53,9 +53,15 @@ def main(argv: list[str] | None = None):
         )
         hidden = cfg.payload.get("hidden_imports", []) or []
         icon = args.icon or cfg.payload.get("icon")
+        output_format = args.format or cfg.payload.get("output_format") or "exe"
+        if output_format not in ("exe", "onefile", "onedir"):
+            parser.error(
+                f"invalid payload.output_format {output_format!r} "
+                "(choose exe, onefile, onedir)"
+            )
         result = generate_payload(
             client_script=client_script,
-            output_format=args.format,
+            output_format=output_format,
             icon_path=icon,
             hidden_imports=hidden,
             output_name=args.output,
