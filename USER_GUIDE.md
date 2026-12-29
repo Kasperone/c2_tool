@@ -337,7 +337,7 @@ Arguments:
 
 | Flag              | Description                              | Default      |
 |-------------------|------------------------------------------|--------------|
-| `-f, --format`    | Output format: `exe`, `onefile`, `onedir`| `exe`        |
+| `-f, --format`    | Output format: `exe`, `onefile`, `onedir`| `payload.output_format` (else `exe`) |
 | `-o, --output`    | Output filename                          | `c2_client`  |
 | `-i, --icon`      | Path to icon file (for disguise)         | None         |
 | `-c, --config`    | Config file path                         | auto-detect  |
