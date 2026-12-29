@@ -6,11 +6,15 @@ from os import path
 from c2.crypto.encryption import create_cipher
 from c2.server import console
 from config import ConfigError
+from config.profile_handler import build_server_response
 
 # Fallback when server.max_upload_bytes is absent or unusable. 64 MiB is generous
 # for an implant upload and small enough that a hostile Content-Length cannot OOM
 # a modest team server.
 DEFAULT_MAX_UPLOAD_BYTES = 64 * 1024 * 1024
+
+# `_http_response(request_type=...)` sentinel: infer from the request path.
+AUTO_REQUEST_TYPE = "__auto__"
 
 
 class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
@@ -105,7 +109,7 @@ class C2Handler(BaseHTTPRequestHandler):
             client_str = self.cipher.decrypt(raw_client.encode()).decode()
         except Exception:
             console.say(f"Failed to decrypt client identifier from {self.path}")
-            self._http_response(400)
+            self._http_response(400, request_type="request")
             return
 
         session_id = self.session_mgr.register_client(client_str)
@@ -114,11 +118,14 @@ class C2Handler(BaseHTTPRequestHandler):
         if session_id == self.session_mgr.active_session_id:
             command = self.session_mgr.dequeue_command(session_id)
             if command is None:
-                self._http_response(404)
+                self._http_response(404, request_type="request")
                 return
 
-            self._http_response(200)
-            self.wfile.write(self.cipher.encrypt(command.encode()))
+            self._http_response(
+                200,
+                body=self.cipher.encrypt(command.encode()),
+                request_type="request",
+            )
 
             if self.activity_log:
                 self.activity_log.log_command(session_id, command)
@@ -129,7 +136,7 @@ class C2Handler(BaseHTTPRequestHandler):
                 self.session_mgr.kill_session(session_id, reason="client kill")
                 console.say(f"{account}@{hostname} has been killed.")
         else:
-            self._http_response(404)
+            self._http_response(404, request_type="request")
 
     def _handle_file_request(self):
         raw_filepath = self._extract_data_from_path("file_request")
@@ -138,16 +145,17 @@ class C2Handler(BaseHTTPRequestHandler):
             filepath = self.cipher.decrypt(raw_filepath.encode()).decode()
         except Exception:
             console.say(f"Failed to decrypt filepath from {self.path}")
-            self._http_response(400)
+            self._http_response(400, request_type="file_request")
             return
 
         try:
             with open(filepath, "rb") as f:
-                self._http_response(200)
-                self.wfile.write(self.cipher.encrypt(f.read()))
+                payload = self.cipher.encrypt(f.read())
         except (FileNotFoundError, OSError):
             console.say(f"{filepath} not found on server.")
-            self._http_response(404)
+            self._http_response(404, request_type="file_request")
+            return
+        self._http_response(200, body=payload, request_type="file_request")
 
     def do_POST(self):
         self._init_uri_map()
@@ -208,7 +216,7 @@ class C2Handler(BaseHTTPRequestHandler):
             content_length = self.headers.get("Content-Length")
             if not content_length:
                 console.say("Missing Content-Length in PUT")
-                self._http_response(400)
+                self._http_response(400, request_type="file_upload")
                 return
 
             # Parse before trusting it: a non-numeric header used to raise
@@ -217,11 +225,11 @@ class C2Handler(BaseHTTPRequestHandler):
                 file_length = int(content_length)
             except (TypeError, ValueError):
                 console.say(f"Invalid Content-Length in PUT: {content_length!r}")
-                self._http_response(400)
+                self._http_response(400, request_type="file_upload")
                 return
 
             if file_length < 0:
-                self._http_response(400)
+                self._http_response(400, request_type="file_upload")
                 return
 
             # Refuse oversized bodies before reading a single byte. Without this a
@@ -232,7 +240,7 @@ class C2Handler(BaseHTTPRequestHandler):
                     f"Refusing upload of {file_length} bytes "
                     f"(limit {limit}) from {self.client_address[0]}"
                 )
-                self._http_response(413)
+                self._http_response(413, request_type="file_upload")
                 return
 
             # For file upload, extract filename from the path
@@ -246,7 +254,7 @@ class C2Handler(BaseHTTPRequestHandler):
                 filename = self.cipher.decrypt(encrypted_filename.encode()).decode()
             except Exception:
                 console.say(f"Failed to decrypt filename from {self.path}")
-                self._http_response(400)
+                self._http_response(400, request_type="file_upload")
                 return
 
             filename = path.basename(filename) or "upload.bin"
@@ -257,7 +265,7 @@ class C2Handler(BaseHTTPRequestHandler):
                 plaintext = self.cipher.decrypt(raw_data)
             except Exception:
                 console.say(f"Failed to decrypt file data for {incoming_file}")
-                self._http_response(400)
+                self._http_response(400, request_type="file_upload")
                 return
 
             # Write to a temp name and rename, so a partial or failed upload can
@@ -273,10 +281,10 @@ class C2Handler(BaseHTTPRequestHandler):
                     os.unlink(tmp_file)
                 except OSError:
                     pass
-                self._http_response(500)
+                self._http_response(500, request_type="file_upload")
                 return
 
-            self._http_response(200)
+            self._http_response(200, request_type="file_upload")
             console.say(f"{incoming_file} has been written to server.")
         else:
             console.say(f"{self.client_address[0]} accessed {self.path} via PUT")
@@ -357,9 +365,47 @@ class C2Handler(BaseHTTPRequestHandler):
         self._http_response(200)
         return plaintext
 
-    def _http_response(self, code: int):
-        self.send_response(code)
+    def _infer_response_type(self) -> str | None:
+        """Which profile block shapes a reply when the caller did not name one."""
+        try:
+            self._init_uri_map()
+            for key in ("request", "file_request", "file_upload", "response", "cwd_response"):
+                if self._match_path(key):
+                    return key
+        except Exception:
+            pass
+        return None
+
+    def _http_response(
+        self,
+        code: int,
+        body: bytes | str | None = None,
+        request_type: str | None = AUTO_REQUEST_TYPE,
+    ):
+        """Every reply goes through here: status, profile-shaped headers, body.
+
+        With no profile the response is unchanged (status line only), which keeps
+        the default config's bare protocol replies. With a profile active, the
+        matching profile block supplies response headers/body (or the handler's
+        protocol payload when it has one) and a Content-Length.
+        """
+        if request_type is AUTO_REQUEST_TYPE:
+            request_type = self._infer_response_type()
+        status, headers, payload = build_server_response(
+            self.profile,
+            request_type=request_type,
+            code=code,
+            body=body,
+            config=self.config,
+        )
+        self.send_response(status)
+        if headers or self.profile:
+            for key, value in headers.items():
+                self.send_header(key, value)
+            self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
+        if payload:
+            self.wfile.write(payload)
 
     def log_request(self, code="-", size="-"):
         return

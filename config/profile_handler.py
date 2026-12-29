@@ -145,3 +145,74 @@ def build_uri(profile: Optional[dict], request_type: str = "request", append: Op
             uri = f"{uri}?data={quote(append, safe='')}"
 
     return uri
+
+def _profile_http_block(profile: Optional[dict], request_type: Optional[str]) -> dict:
+    """Pick the block that shapes a server response.
+
+    `None` selects the profile's `default_response` block, used for requests that
+    match no protocol endpoint (unknown paths, scanner probes).
+    """
+    http = profile.get("http", {}) if profile else {}
+    key = "default_response" if request_type is None else request_type
+    block = http.get(key, {})
+    return block if isinstance(block, dict) else {}
+
+
+def build_response_headers(
+    profile: Optional[dict], request_type: Optional[str] = "response", config=None
+) -> dict:
+    """Server-side counterpart to `build_request_headers()`.
+
+    Reads `response_headers` from the profile's block for the request type. For
+    profiles written before response shaping existed, an explicit `Content-Type`
+    under the request block's `headers` is reused as the response Content-Type,
+    so the shipped Content-Type keys are no longer decorative on either side.
+    """
+    if not profile:
+        return {}
+    block = _profile_http_block(profile, request_type)
+    headers = block.get("response_headers") or {}
+    if headers:
+        return dict(headers)
+    content_type = (block.get("headers") or {}).get("Content-Type")
+    return {"Content-Type": content_type} if content_type else {}
+
+
+def build_server_response(
+    profile: Optional[dict],
+    request_type: Optional[str] = "response",
+    code: int = 200,
+    body: bytes | str | None = None,
+    config=None,
+) -> tuple[int, dict, bytes]:
+    """Resolve `(status, headers, body_bytes)` for one server reply.
+
+    A handler that has a protocol body (an encrypted command, file content) passes
+    it in `body`; otherwise the profile's `response_body` is used as a decoy.
+    `response_status` overrides the success status only — error codes (`400`,
+    `404`, `413`, `500`) must stay truthful so the implant can react to them.
+    """
+    if not profile:
+        if body is None:
+            return code, {}, b""
+        return code, {}, body.encode() if isinstance(body, str) else body
+
+    block = _profile_http_block(profile, request_type)
+    headers = build_response_headers(profile, request_type, config)
+
+    if body is not None:
+        payload = body.encode() if isinstance(body, str) else body
+    else:
+        configured = block.get("response_body", "")
+        if isinstance(configured, str):
+            payload = configured.encode()
+        elif configured:
+            payload = bytes(configured)
+        else:
+            payload = b""
+
+    status = code
+    configured_status = block.get("response_status")
+    if code < 400 and isinstance(configured_status, int):
+        status = configured_status
+    return status, headers, payload

@@ -16,7 +16,7 @@
 > | Fernet encryption | ✅ Both directions; a key mismatch now says so instead of hanging |
 > | Shell exec / `cd` | ✅ Including cwd tracking and command-result logging on `/title` |
 > | File transfer | ✅ `client download` and `client upload` verified with distinct paths |
-> | Malleable profiles | ✅ `--profile jquery_cdn` and `$C2_PROFILE`; URIs, header rotation |
+> | Malleable profiles | ✅ `--profile jquery_cdn` and `$C2_PROFILE`; URIs, header rotation, and server response shaping |
 > | Beacon jitter | ✅ ±jitter% sleep between polls |
 > | Activity logging | ✅ SQLite rows for sessions and commands; output attaches to the command that produced it |
 > | Command queue | ✅ FIFO per session, multiple commands queue in order (console shows queue depth) |
@@ -370,10 +370,13 @@ Drop it in `c2/modules/my_module.py` and call `client module my_module foo`.
 ### Writing a profile
 
 Profiles live in `config/profiles/*.yaml` and define a URI pattern per request type,
-optional `?v=<random>` suffixes, and header rotation lists. `uri_pattern` sets the base
-path, `uri_random_suffix` appends entropy to defeat URI fingerprinting, the `*_rotation`
-blocks pick a value per request, and `post_key` names the form field that carries the
-encrypted payload. Copy `config/profiles/jquery_cdn.yaml` and edit.
+optional `?v=<random>` suffixes, header rotation lists, and response shaping.
+`uri_pattern` sets the base path, `uri_random_suffix` appends entropy to defeat URI
+fingerprinting, the `*_rotation` blocks pick a value per request, and `post_key` names
+the form field that carries the encrypted payload. `response_headers`, `response_body`
+and `response_status` shape what the server sends back (with `http.default_response`
+for unknown paths), so a profile-shaped request gets a matching reply instead of a bare
+status line. Copy `config/profiles/jquery_cdn.yaml` and edit.
 
 ---
 

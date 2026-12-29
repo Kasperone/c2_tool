@@ -22,26 +22,52 @@ http:
         - "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         - "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Edge/120.0.0.0 Safari/537.36"
         - "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15"
+    response_status: 200
+    response_headers:
+      Content-Type: "application/javascript; charset=utf-8"
+    response_body: "/* 404 Not Found */"
 
   file_request:
     uri_pattern: "/static/images/logo.png"
     uri_random_suffix: true
     headers:
       Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
+    response_status: 200
+    response_headers:
+      Content-Type: "image/png"
+    response_body: ""
 
   file_upload:
     uri_pattern: "/upload/image"
     headers:
       Content-Type: "image/jpeg"
+    response_status: 200
+    response_headers:
+      Content-Type: "application/json"
+    response_body: '{"status":"ok"}'
 
   response:
     uri_pattern: "/checkout/submit"
     headers:
       Content-Type: "application/x-www-form-urlencoded"
     post_key: "order_id"
+    response_status: 200
+    response_headers:
+      Content-Type: "text/html; charset=utf-8"
+    response_body: "<html><body>Order received</body></html>"
 
   cwd_response:
     uri_pattern: "/cart/update"
     headers:
       Content-Type: "application/x-www-form-urlencoded"
     post_key: "cart_id"
+    response_status: 200
+    response_headers:
+      Content-Type: "text/html; charset=utf-8"
+    response_body: "<html><body>Cart updated</body></html>"
+
+  default_response:
+    response_status: 404
+    response_headers:
+      Content-Type: "text/html; charset=utf-8"
+    response_body: "<html><head><title>404 Not Found</title></head><body><h1>Not Found</h1></body></html>"

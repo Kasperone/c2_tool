@@ -31,6 +31,10 @@ http:
     referer_rotation:
       enabled: true
       list: ["https://www.google.com/", "https://www.bing.com/", "https://www.duckduckgo.com/"]
+    response_status: 200
+    response_headers:
+      Content-Type: "application/javascript; charset=utf-8"
+    response_body: "/* 404 Not Found */"
 
   # File download request
   file_request:
@@ -39,6 +43,10 @@ http:
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
       Accept: "*/*"
+    response_status: 200
+    response_headers:
+      Content-Type: "application/javascript; charset=utf-8"
+    response_body: "/* 404 Not Found */"
 
   # File upload
   file_upload:
@@ -46,6 +54,10 @@ http:
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
       Content-Type: "application/octet-stream"
+    response_status: 200
+    response_headers:
+      Content-Type: "application/json"
+    response_body: '{"status":"ok"}'
 
   # Command output response
   response:
@@ -54,6 +66,10 @@ http:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
       Content-Type: "application/x-www-form-urlencoded"
     post_key: "data"
+    response_status: 200
+    response_headers:
+      Content-Type: "application/json"
+    response_body: '{"status":"ok"}'
 
   # CWD response
   cwd_response:
@@ -62,3 +78,14 @@ http:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
       Content-Type: "application/x-www-form-urlencoded"
     post_key: "cwd"
+    response_status: 200
+    response_headers:
+      Content-Type: "application/json"
+    response_body: '{"status":"ok"}'
+
+  # Fallback response for unknown paths (scanner probes, typos)
+  default_response:
+    response_status: 404
+    response_headers:
+      Content-Type: "text/html; charset=utf-8"
+    response_body: "<html><head><title>404 Not Found</title></head><body><h1>Not Found</h1></body></html>"

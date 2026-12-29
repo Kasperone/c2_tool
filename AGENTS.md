@@ -263,6 +263,17 @@ Profiles in `config/profiles/*.yaml` define:
 - `uri_random_suffix` — append `?v=random6` per request
 - Header dicts with `_rotation` lists (User-Agent, Accept-Language, Referer)
 - `post_key` for POST request form fields
+- `response_status`, `response_headers`, `response_body` — shape server replies for
+  that request type. `response_status` applies to success replies only (error codes
+  such as 400/404/413 stay truthful); `response_body` is a decoy used only when the
+  protocol has no payload of its own (the poll token and file bytes still win).
+  `http.default_response` shapes replies to paths that match no endpoint.
+
+Both directions read the profile through `config/profile_handler.py`: client-side
+`build_request_headers()` / `build_uri()` and server-side `build_response_headers()` /
+`build_server_response()`. Every server reply goes through `C2Handler._http_response()`,
+which emits the shaped status, headers, `Content-Length` and body. With no profile the
+handler keeps its bare status-only replies.
 
 The HTTP verb is fixed by the protocol (GET for poll and file download, POST for
 output/cwd, PUT for upload); the handler's `do_GET`/`do_POST`/`do_PUT` routing enforces
