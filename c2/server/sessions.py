@@ -242,6 +242,13 @@ class SessionManager:
         sid = session_id if session_id is not None else self.active_session_id
         if not self.activity_log:
             return None
+        # An empty result is not a result. `attach_output()` treats an empty
+        # output column as unanswered, so recording "" would either leave the
+        # row looking unanswered or, with nothing pending, insert a command-less
+        # junk row that steals the next real output (#120). One rule here covers
+        # both the HTTP and WebSocket transports.
+        if not output:
+            return None
         if self.activity_log.attach_output(sid, output):
             return None
         return self.activity_log.log_command(sid, "", output=output)

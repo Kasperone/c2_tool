@@ -157,8 +157,11 @@ class C2Handler(BaseHTTPRequestHandler):
         elif self._match_path("cwd_response"):
             # `cd` answers on its own endpoint: still update the operator prompt,
             # but record it too, or the engagement log silently loses every
-            # directory change (#39).
+            # directory change (#39). A body we could not decrypt must not blank
+            # the prompt or write a phantom row (#120).
             new_cwd = self._handle_post_data("cwd_response")
+            if new_cwd is None:
+                return
             self.session_mgr.active_cwd = new_cwd
             self._log_response(new_cwd)
         else:
@@ -166,8 +169,15 @@ class C2Handler(BaseHTTPRequestHandler):
             self._http_response(404)
 
     def _record_output(self, request_type: str) -> None:
-        """Read a response POST, print it, and pair it with its command row."""
+        """Read a response POST, print it, and pair it with its command row.
+
+        A body that could not be read or decrypted returns None: there is no
+        result to print or record, and logging an empty string would either
+        steal the next command's output or insert a command-less junk row.
+        """
         data = self._handle_post_data(request_type)
+        if data is None:
+            return
         console.say(data)
         self._log_response(data)
 
@@ -282,12 +292,13 @@ class C2Handler(BaseHTTPRequestHandler):
             console.say(f"Invalid max_upload_bytes {value!r}; using {DEFAULT_MAX_UPLOAD_BYTES}")
             return DEFAULT_MAX_UPLOAD_BYTES
 
-    def _handle_post_data(self, request_type: str = "response") -> str:
+    def _handle_post_data(self, request_type: str = "response") -> str | None:
+        """Return the decrypted POST body, or None when there is no usable body."""
         content_length = self.headers.get("Content-Length")
         if not content_length:
             console.say("Missing Content-Length in POST")
             self._http_response(400)
-            return ""
+            return None
 
         # Parse before trusting it: a non-numeric header used to raise
         # ValueError inside the request thread, after a 200 had already gone out.
@@ -336,7 +347,7 @@ class C2Handler(BaseHTTPRequestHandler):
         except Exception:
             console.say("Failed to decrypt POST data")
             self._http_response(400)
-            return ""
+            return None
 
         # Only tell the implant its result was accepted once it really was.
         self._http_response(200)
