@@ -351,7 +351,7 @@ Thread-safe via `threading.local()` connection per thread.
 - **Coverage is measured and gated.** `python -m pytest --cov` covers `c2/` and
   `config/` — scope in `[tool.coverage.run]`, so the bare flag is the whole command —
   and `[tool.coverage.report].fail_under` in `pyproject.toml` fails the run below
-  47.7% against a measured 48.0%. Treat it as a ratchet: the floor only moves up, and
+  50.3% against a measured 50.6%. Treat it as a ratchet: the floor only moves up, and
   a change that legitimately lowers the total lowers the number in the same PR and
   says why. **The floor sits below the measurement by more than a rounding step
   because the measurement is host-dependent:** six statements in `portscan` (whether
@@ -450,8 +450,9 @@ Thread-safe via `threading.local()` connection per thread.
   interpreter would not catch this.
 - Keylogger on Linux may need root or `input` group access to `/dev/input/event*`.
 - Keylogger on macOS requires Accessibility permissions for pynput.
-- Chrome credential decryption on Windows: `browser_cookies` implements DPAPI
-  (`CryptUnprotectData`); `credharvest` reports passwords as `[encrypted] N bytes`.
+- Windows Chrome blobs: `browser_cookies` decrypts legacy DPAPI cookies
+  (`CryptUnprotectData`) and falls back to base64 for anything else, including modern
+  AES-GCM cookies; `credharvest` reports passwords as `[encrypted] N bytes`.
 
 ## Security Sensitivities
 

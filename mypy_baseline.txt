@@ -21,12 +21,6 @@ c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "li
 c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
 c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
 c2/modules/ad_enum.py:var-annotated: Need type annotation for "lines" (hint: "lines: list[<type>] = ...")
-c2/modules/browser_cookies.py:arg-type: Argument 1 to "append" of "list" has incompatible type "tuple[str, str]"; expected "tuple[str, list[Any]]"
-c2/modules/browser_cookies.py:assignment: Incompatible default for parameter "domain_filter" (default has type "None", parameter has type "str")
-c2/modules/browser_cookies.py:assignment: Incompatible default for parameter "domain_filter" (default has type "None", parameter has type "str")
-c2/modules/browser_cookies.py:assignment: Incompatible default for parameter "domain_filter" (default has type "None", parameter has type "str")
-c2/modules/browser_cookies.py:assignment: Incompatible default for parameter "domain_filter" (default has type "None", parameter has type "str")
-c2/modules/browser_cookies.py:assignment: Incompatible default for parameter "domain_filter" (default has type "None", parameter has type "str")
 c2/modules/browser_cookies.py:attr-defined: Module has no attribute "windll"
 c2/modules/browser_cookies.py:attr-defined: Module has no attribute "windll"
 c2/modules/dns_tunnel.py:union-attr: Item "None" of "socket | None" has no attribute "sendto"

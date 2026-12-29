@@ -343,7 +343,8 @@ which exposes `persist_cron()` / `persist_systemd()` / `persist_registry_run()` 
 Being honest about the edges: several modules are Linux-first, `keylogger` needs root or
 `input` group access to `/dev/input/event*`, and `credharvest chrome` reports Chrome
 passwords as `[encrypted] N bytes` rather than decrypting them (that module skips DPAPI;
-`browser_cookies` does implement it for cookies). `activity_report` reads the server's
+`browser_cookies` decrypts legacy Windows DPAPI cookie blobs but returns base64
+ciphertext for Linux/macOS and modern AES-GCM blobs). `activity_report` reads the server's
 SQLite log, so it runs at the **operator console** as `report [mode]`, not on the implant.
 
 ### Writing a module
@@ -399,7 +400,7 @@ annotations are therefore a checked convention, and the baseline only shrinks.
 Coverage is measured the same way — a ratchet rather than a target. The 3.12 CI leg runs
 `pytest --cov`, which covers `c2/` and `config/` and prints the line ranges no test
 reached, and `[tool.coverage.report].fail_under` in `pyproject.toml` fails the build
-below 47.7% (the tree measures 48.0%). The floor sits a little under the measurement on
+below 50.3% (the tree measures 50.6%). The floor sits a little under the measurement on
 purpose: six statements in `portscan` and `privesc_detect` depend on the host rather
 than the tests, so two Linux machines measured this tree 0.13 points apart. A tighter
 floor would fail on the host, not on the code. A few modules are gated on Windows, macOS

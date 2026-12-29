@@ -43,8 +43,9 @@ WORKFLOW = REPO_ROOT / ".github" / "workflows" / "tests.yml"
 # the code, which is why the bounds below allow for it. It is a constant rather than a
 # live measurement because this file must run without `coverage` installed, which is
 # what keeps it honest on a bare `pip install -e .`. Raise it with `fail_under` when
-# coverage rises — it last moved from 47.1 to 48.0 when #99 added `c2/version.py`.
-MEASURED_TOTAL = 48.0
+# coverage rises — it last moved from 48.0 to 50.6 when the browser-data tests
+# landed (`browser_cookies` 10% -> 58%, `credharvest` 15% -> 34%).
+MEASURED_TOTAL = 50.6
 # Observed host-to-host spread in points. Any floor inside this band would be decided
 # by the runner, so the floor must sit at least this far below the measurement.
 HOST_SPREAD = 0.13

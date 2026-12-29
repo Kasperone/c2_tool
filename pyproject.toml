@@ -92,18 +92,18 @@ source = ["c2", "config"]
 # A bare `--cov` then prints the missing line ranges, so a local run and the CI log
 # show the same detail instead of depending on someone remembering a flag.
 show_missing = true
-# One decimal: this is a percentage in the forties, so more digits are noise.
+# One decimal: more digits than this are noise at this scale.
 precision = 1
 # The ratchet (#80). This tree is not measured identically on every host: six
 # statements in `portscan` and `privesc_detect` depend on the machine, not the tests —
 # whether `connect_ex` raises or returns, and whether `/var/run/docker.sock` exists —
 # and readings have come back 0.13 points apart. The floor is set a little under the
 # lower of them so the gate answers "did coverage drop", not "which machine ran this".
-# It rounds to one decimal, so this fails below 47.65%: 15 statements have to newly go
+# It rounds to one decimal, so this fails below 50.25%: 15 statements have to newly go
 # dark to trip it, 2.5x the 6-statement host band and far less than a module losing its
-# tests. Raise it when the number rises — it sat at 46.8 before #99 added
-# `c2/version.py`, and a floor left behind stops ratcheting. If a change legitimately
-# lowers the total, lower this in the same PR and say why.
+# tests. Raise it when the number rises — it sat at 47.7 before the browser-data tests
+# took the tree from 48.0 to 50.6, and a floor left behind stops ratcheting. If a change
+# legitimately lowers the total, lower this in the same PR and say why.
 #
 # This is a floor on the TOTAL, not a per-file demand. `screenshot`, `keylogger`,
 # `webcam_capture` and `browser_cookies` are gated on Windows, macOS or root and can
@@ -111,7 +111,7 @@ precision = 1
 # about the runner. Their lines stay in the measurement on purpose — that is what
 # shows which code is dead on CI versus dead everywhere — but do not raise one by
 # deleting its tests; see CONTRIBUTING.md.
-fail_under = 47.7
+fail_under = 50.3
 
 [tool.ruff]
 line-length = 100
