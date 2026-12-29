@@ -203,11 +203,14 @@ payload: { output_format: "exe", ... }
 Load at runtime: `from config import load_config; cfg = load_config("config.yaml")`
 Access via attribute: `cfg.beacon.sleep_seconds`, `cfg.network.port`, etc.
 
-A loaded `Config` remembers the file it came from (`cfg.source_path`). Relative
-paths in the config — notably `logging.database` — must be resolved with
-`cfg.resolve_path(value)`, which anchors them to the config file's directory. The
-server and `activity_report` both use it, so the writer and the reader agree no
-matter which directory each process was started from.
+A loaded `Config` remembers the file it came from (`cfg.source_path`). Every
+relative path in the config — notably `logging.database`, `operator_auth.database`
+and `server.storage_dir` — must be resolved with `cfg.resolve_path(value)`, which
+anchors them to the config file's directory. The server and `activity_report` both
+use it, so the writer and the reader agree no matter which directory each process
+was started from. `run_server()` resolves `server.storage_dir` before creating it
+and stores that absolute path on the config the handler reads, so uploads land in
+the directory beside the config file.
 
 ## Operator Authentication
 

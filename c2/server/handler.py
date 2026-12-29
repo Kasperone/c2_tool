@@ -200,7 +200,9 @@ class C2Handler(BaseHTTPRequestHandler):
 
     def do_PUT(self):
         self._init_uri_map()
-        storage = self.config.server.storage_dir
+        # Resolve against the config file even when a handler is constructed
+        # directly; run_server() has already stored the same absolute path.
+        storage = self.config.resolve_path(self.config.server.storage_dir)
 
         if self._match_path("file_upload"):
             content_length = self.headers.get("Content-Length")
