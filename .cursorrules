@@ -81,15 +81,15 @@ educational use only.
   `AGENTS.md` → Commit Identity for the detail
 
 ## Testing
-- `tests/` holds the suite (770 tests, hermetic — no network, no root). Run
+- `tests/` holds the suite (824 tests, hermetic — no network, no root). Run
   `python3 -m pytest -q`; it takes ~9 s on a bare `.[dev]` install, where the tests that
-  need an optional extra skip rather than fail (737 passed, 33 skipped), or ~21 s with
-  the optional extras installed, which leaves 1 skip (769 passed). A loopback run still
+  need an optional extra skip rather than fail (791 passed, 33 skipped), or ~22 s with
+  the optional extras installed, which leaves 1 skip (823 passed). A loopback run still
   matters for what unit tests cannot see. Locally: `python3 run_server.py --port 8080`
   then `python3 run_client.py --host 127.0.0.1 --port 8080 --sleep 1`
 - Coverage is a ratchet, not a target: `python3 -m pytest --cov` measures `c2/` and
   `config/` (scope in `[tool.coverage.run]`) and prints the line ranges no test
-  reached. The tree measures 53.2%; `[tool.coverage.report].fail_under = 51.3` fails
+  reached. The tree measures 54.4%; `[tool.coverage.report].fail_under = 51.3` fails
   the build below it, and the 3.12 CI leg publishes the table to the job summary. The
   floor is under the measurement by more than a rounding step on purpose — six host-
   dependent statements make two Linux machines differ by 0.13 points — so it answers
