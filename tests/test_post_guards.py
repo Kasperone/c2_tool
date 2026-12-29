@@ -105,11 +105,14 @@ class TestPostContentLength:
         assert h.status == 200
 
     def test_zero_means_unlimited(self, minimal_config, cipher):
-        body = valid_body(cipher)
-        h = make(minimal_config, cipher, body=body,
-                 content_length=str(len(body)), max_bytes=0)
+        # A tiny valid body would still 200 under the default cap, so declare a
+        # length the cap would refuse. 0 must let the read proceed; the short
+        # body then fails to decrypt rather than returning 413.
+        h = make(minimal_config, cipher, body=b"short",
+                 content_length="100000000", max_bytes=0)
         C2Handler.do_POST(h)
-        assert h.status == 200
+        assert h.status != 413
+        assert h.rfile.tell() == 5
 
     def test_body_is_not_consumed_when_content_length_is_bad(self, minimal_config, cipher):
         h = make(minimal_config, cipher, body=b"x", content_length="abc")
@@ -128,7 +131,45 @@ class TestPostBodyGuards:
         C2Handler.do_POST(h)
         assert h.status == 400
 
-    def test_valid_body_returns_200_and_output(self, minimal_config, cipher):
+    def test_valid_body_returns_200_and_output(self, minimal_config, cipher, monkeypatch):
+        seen: list[str] = []
+        monkeypatch.setattr("c2.server.console.say", lambda message="": seen.append(message))
         h = make(minimal_config, cipher, body=valid_body(cipher, "root\n"))
         C2Handler.do_POST(h)
         assert h.status == 200
+        assert "root\n" in seen
+
+
+class TestCwdPostGuards:
+    """`/title` shares `_handle_post_data`, so the same refusals must apply."""
+
+    def test_non_numeric_content_length_is_400(self, minimal_config, cipher):
+        h = make(minimal_config, cipher, body=b"x", content_length="abc",
+                 path="/title")
+        C2Handler.do_POST(h)
+        assert h.status == 400
+        assert h.rfile.tell() == 0
+
+    def test_oversized_body_is_413_before_reading(self, minimal_config, cipher):
+        h = make(minimal_config, cipher, body=b"1234567890",
+                 content_length="9999999999", path="/title")
+        C2Handler.do_POST(h)
+        assert h.status == 413
+        assert h.rfile.tell() == 0
+
+    def test_bad_utf8_is_400(self, minimal_config, cipher):
+        h = make(minimal_config, cipher, body=b"\xff\xfe", path="/title")
+        C2Handler.do_POST(h)
+        assert h.status == 400
+
+    def test_undecryptable_body_is_not_200(self, minimal_config, cipher):
+        h = make(minimal_config, cipher, body=b"not-a-fernet-token", path="/title")
+        C2Handler.do_POST(h)
+        assert h.status == 400
+
+    def test_valid_body_returns_200(self, minimal_config, cipher):
+        h = make(minimal_config, cipher, body=valid_body(cipher, "/tmp"),
+                 path="/title")
+        C2Handler.do_POST(h)
+        assert h.status == 200
+        assert h.session_mgr.active_cwd == "/tmp"
