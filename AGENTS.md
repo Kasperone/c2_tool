@@ -193,6 +193,7 @@ server:
 logging:
   enabled: true
   database: "c2_activity.db"
+persistence: { systemd_service_name: "sysupdate", task_name: "SystemHealthMonitor" }  # names for `client persist`; method is the operator command
 transport: { type: "http", ws_port: 8765, ws_path: "/ws" }  # type: http | websocket
 operator_auth: { enabled: false, database: "operators.db", token: null }
 mtls: { enabled: false, ca_cert: null, server_cert: null, pinned_server_fingerprint: null, ... }
@@ -203,11 +204,14 @@ payload: { output_format: "exe", ... }
 Load at runtime: `from config import load_config; cfg = load_config("config.yaml")`
 Access via attribute: `cfg.beacon.sleep_seconds`, `cfg.network.port`, etc.
 
-A loaded `Config` remembers the file it came from (`cfg.source_path`). Relative
-paths in the config — notably `logging.database` — must be resolved with
-`cfg.resolve_path(value)`, which anchors them to the config file's directory. The
-server and `activity_report` both use it, so the writer and the reader agree no
-matter which directory each process was started from.
+A loaded `Config` remembers the file it came from (`cfg.source_path`). Every
+relative path in the config — notably `logging.database`, `operator_auth.database`
+and `server.storage_dir` — must be resolved with `cfg.resolve_path(value)`, which
+anchors them to the config file's directory. The server and `activity_report` both
+use it, so the writer and the reader agree no matter which directory each process
+was started from. `run_server()` resolves `server.storage_dir` before creating it
+and stores that absolute path on the config the handler reads, so uploads land in
+the directory beside the config file.
 
 ## Operator Authentication
 
@@ -270,6 +274,10 @@ Both directions read the profile through `config/profile_handler.py`: client-sid
 `build_server_response()`. Every server reply goes through `C2Handler._http_response()`,
 which emits the shaped status, headers, `Content-Length` and body. With no profile the
 handler keeps its bare status-only replies.
+
+The HTTP verb is fixed by the protocol (GET for poll and file download, POST for
+output/cwd, PUT for upload); the handler's `do_GET`/`do_POST`/`do_PUT` routing enforces
+one verb per path. Profiles shape URIs and headers only — there is no `method:` key.
 
 Activate via `profile: jquery_cdn` in default.yaml or `C2_PROFILE` env var.
 
@@ -369,7 +377,7 @@ Thread-safe via `threading.local()` connection per thread.
 - **Coverage is measured and gated.** `python -m pytest --cov` covers `c2/` and
   `config/` — scope in `[tool.coverage.run]`, so the bare flag is the whole command —
   and `[tool.coverage.report].fail_under` in `pyproject.toml` fails the run below
-  51.3% against a measured 51.6%. Treat it as a ratchet: the floor only moves up, and
+  51.3% against a measured 54.4%. Treat it as a ratchet: the floor only moves up, and
   a change that legitimately lowers the total lowers the number in the same PR and
   says why. **The floor sits below the measurement by more than a rounding step
   because the measurement is host-dependent:** six statements in `portscan` (whether
@@ -397,7 +405,9 @@ Thread-safe via `threading.local()` connection per thread.
 - Uploads are capped by `server.max_upload_bytes` (default 64 MiB) and refused with
   `413` **before** the body is read — an unbounded `Content-Length` is an OOM. Bodies are
   decrypted before writing to a `.part` file and `os.replace()`d into place, so a failed
-  upload never leaves a truncated file.
+  upload never leaves a truncated file. The POST path (`/inventory`, `/title`) shares
+  the same cap and the same header guards: non-numeric or negative lengths are `400`,
+  invalid UTF-8 is `400`, and `200` is only sent after the body decrypts.
 - `INPUT_TIMEOUT` + `KEEP_ALIVE_CMD` mitigate Azure/hosting idle-connection kills (~4min).
 - **Operator output has exactly one path: `c2.server.console`.** `ThreadingMixIn` gives
   every HTTP request its own thread, `serve_forever` has one, each WebSocket connection

@@ -11,7 +11,6 @@ http:
   request:
     uri_pattern: "/ajax/libs/jquery/3.7.1/jquery.min.js"
     uri_random_suffix: true  # Append random string: /jquery.min.js?v=abc123
-    method: GET
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
       Accept: "application/javascript, text/javascript, */*; q=0.01"
@@ -41,7 +40,6 @@ http:
   file_request:
     uri_pattern: "/ajax/libs/jquery/3.7.1/jquery.js"
     uri_random_suffix: true
-    method: GET
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
       Accept: "*/*"
@@ -53,7 +51,6 @@ http:
   # File upload
   file_upload:
     uri_pattern: "/api/v1/upload"
-    method: PUT
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
       Content-Type: "application/octet-stream"
@@ -65,7 +62,6 @@ http:
   # Command output response
   response:
     uri_pattern: "/api/v1/telemetry"
-    method: POST
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
       Content-Type: "application/x-www-form-urlencoded"
@@ -78,7 +74,6 @@ http:
   # CWD response
   cwd_response:
     uri_pattern: "/api/v1/cwd"
-    method: POST
     headers:
       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
       Content-Type: "application/x-www-form-urlencoded"

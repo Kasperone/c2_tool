@@ -71,7 +71,7 @@ that job is where it shows.
 ## Before you open a PR
 
 ```bash
-python -m pytest -q                      # must pass; 724 tests, ~9s bare (33 skip) or ~22s with extras
+python -m pytest -q                      # must pass; 791 passed, 33 skipped (~9s bare)
 python -m pytest --cov                   # the same suite plus coverage; the floor in pyproject.toml is enforced
 python -m ruff check .                   # must pass; pyflakes + E9, real defects only
 python scripts/mypy_baseline.py --check  # must pass; type checks against the checked-in baseline
@@ -88,7 +88,7 @@ config loader — and prints a per-file table with the line ranges no test reach
 above is the whole command; CI runs the same thing on the 3.12 leg and appends the
 table to the job summary, so the number is visible on a PR without opening the log.
 
-The tree measures **48.0%**, and `[tool.coverage.report].fail_under = 47.7` fails the
+The tree measures **54.4%**, and `[tool.coverage.report].fail_under = 51.3` fails the
 build below it.
 
 **The floor is under the measurement by more than a rounding step, on purpose.** This
@@ -96,13 +96,19 @@ tree is not measured identically on every host: six statements depend on the mac
 rather than the tests — whether `connect_ex` raises or returns a refusal (`portscan`),
 and whether `/var/run/docker.sock` exists (`privesc_detect`) — and readings have come
 back 0.13 points apart. A floor within a rounding step of the measurement would make
-the gate answer "which machine ran this" instead of "did coverage drop". At 47.7 the
-gate trips below 47.65%: 15 statements have to newly go dark to fail it, 2.5× the
-6-statement host band and far less than a module losing its tests.
+the gate answer "which machine ran this" instead of "did coverage drop". The current
+floor of 51.3 against a measured 54.36% (displayed 54.4%) leaves a margin of 3.06
+points — about 152 of the 4,982 measured statements. Coverage rounds to one decimal
+before the comparison, so the gate trips below 51.25%: 155 statements have to newly go
+dark to fail it. That is well above the six-statement host band and far less than a
+module losing its tests.
 
 It is a ratchet: **raise it when the number rises.** It sat at 46.8 until #99 added
-`c2/version.py` and moved the total up; a floor left behind stops ratcheting. If a
-change legitimately lowers the total, lower it in the same PR and say why.
+`c2/version.py` and moved the total up, then at 47.7 until the browser-data tests took
+the total to 50.56% and the floor to 50.3, then at 51.3 when the shared platform-data
+interface (#109) took it to 51.59. The tree now measures 54.4% against that 51.3
+floor; a floor left behind stops ratcheting. If a change legitimately lowers the
+total, lower it in the same PR and say why.
 
 **Do not "fix" a low per-file number by deleting its tests.** Several modules are
 gated on a platform or a privilege a Linux CI runner does not have:

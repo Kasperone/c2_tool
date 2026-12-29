@@ -35,8 +35,6 @@ c2/modules/portscan.py:assignment: Incompatible types in assignment (expression 
 c2/modules/rportfwd.py:assignment: Incompatible types in assignment (expression has type "socket | None", variable has type "socket")
 c2/modules/screenshot.py:attr-defined: Module has no attribute "windll"
 c2/modules/screenshot.py:attr-defined: Module has no attribute "windll"
-c2/server/handler.py:arg-type: Argument 1 to "read" of "_BufferedIOBase" has incompatible type "str"; expected "int | None"
-c2/server/handler.py:assignment: Incompatible types in assignment (expression has type "int", variable has type "str | None")
 c2/server/handler.py:attr-defined: "None" has no attribute "get"
 c2/server/handler.py:attr-defined: "None" has no attribute "get"
 c2/server/handler.py:attr-defined: "None" has no attribute "get"

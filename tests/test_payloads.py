@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 
 from payloads.generator import generate_ps_shellcode, generate_ps_stager
 
@@ -95,3 +97,81 @@ class TestCli:
         assert "--ps-stager" in text
         assert "--ps-shellcode" in text
         assert text.index("--ps-stager") < text.index("--ps-shellcode")
+
+
+class TestConfigOutputFormat:
+    """`payload.output_format` must be the default; `--format` still wins (#122)."""
+
+    def _config(self, tmp_path, output_format="onedir"):
+        path = tmp_path / "config.yaml"
+        path.write_text(
+            "network: {port: 8080, c2_server: localhost}\n"
+            "encryption: {key: test-key}\n"
+            "payload:\n"
+            f"  output_format: {output_format}\n"
+            "  icon: null\n"
+            "  hidden_imports: []\n"
+        )
+        return path
+
+    def _run_main(self, monkeypatch, config_path, extra=()):
+        import generate_payload as cli
+
+        captured = {}
+
+        def fake_generate(**kwargs):
+            captured.update(kwargs)
+            return "generated-path"
+
+        monkeypatch.setattr(cli, "generate_payload", fake_generate)
+        cli.main(["-c", str(config_path), "-o", "out", *extra])
+        return captured
+
+    def test_config_sets_the_default_format(self, tmp_path, monkeypatch):
+        captured = self._run_main(monkeypatch, self._config(tmp_path, "onedir"))
+        assert captured["output_format"] == "onedir"
+
+    def test_cli_flag_overrides_config(self, tmp_path, monkeypatch):
+        captured = self._run_main(
+            monkeypatch, self._config(tmp_path, "onedir"), ("--format", "onefile")
+        )
+        assert captured["output_format"] == "onefile"
+
+    def test_cli_flag_overrides_invalid_config(self, tmp_path, monkeypatch):
+        captured = self._run_main(
+            monkeypatch, self._config(tmp_path, "zip"), ("--format", "exe")
+        )
+        assert captured["output_format"] == "exe"
+
+    def test_exe_when_key_and_flag_are_absent(self, tmp_path, monkeypatch):
+        cfg = tmp_path / "config.yaml"
+        cfg.write_text(
+            "network: {port: 8080, c2_server: localhost}\n"
+            "encryption: {key: test-key}\n"
+            "payload: {icon: null, hidden_imports: []}\n"
+        )
+        captured = self._run_main(monkeypatch, cfg)
+        assert captured["output_format"] == "exe"
+
+    def test_null_config_value_falls_back_to_exe(self, tmp_path, monkeypatch):
+        captured = self._run_main(monkeypatch, self._config(tmp_path, "null"))
+        assert captured["output_format"] == "exe"
+
+    def test_invalid_config_value_is_rejected(self, tmp_path, monkeypatch):
+        cfg = self._config(tmp_path, "zip")
+        import generate_payload as cli
+
+        monkeypatch.setattr(cli, "generate_payload", lambda **kwargs: "generated-path")
+        with pytest.raises(SystemExit) as exc:
+            cli.main(["-c", str(cfg), "-o", "out"])
+        assert exc.value.code == 2
+
+    @pytest.mark.parametrize("value", ["false", "0", '""', "[]"])
+    def test_falsy_invalid_config_value_is_rejected(self, tmp_path, monkeypatch, value):
+        cfg = self._config(tmp_path, value)
+        import generate_payload as cli
+
+        monkeypatch.setattr(cli, "generate_payload", lambda **kwargs: "generated-path")
+        with pytest.raises(SystemExit) as exc:
+            cli.main(["-c", str(cfg), "-o", "out"])
+        assert exc.value.code == 2

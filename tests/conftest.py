@@ -94,11 +94,7 @@ def minimal_config() -> Config:
             },
             "logging": {"enabled": False, "database": "c2_activity.db"},
             "persistence": {
-                "cron": False,
-                "systemd": False,
                 "systemd_service_name": "sysupdate",
-                "registry_run": False,
-                "scheduled_task": False,
                 "task_name": "SystemHealthMonitor",
             },
             "profile": None,

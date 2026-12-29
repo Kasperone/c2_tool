@@ -22,7 +22,7 @@
 | 1 | Beaconing with jitter | `c2/client/beacon.py` → `jittered_sleep()` | ✅ ±jitter% per poll |
 | 2 | Activity logging | `c2/logging/activity_log.py` → `ActivityLog` | ✅ SQLite, 3 tables |
 | 3 | Interactive PTY | `c2/client/pty_shell.py` → `PTYSession` | ✅ `client pty start` |
-| 4 | Persistence modules | `c2/modules/persistence.py` | ✅ via `client persist` — note it has no `run()`, it is not a loader plugin |
+| 4 | Persistence modules | `c2/modules/persistence.py` | ✅ via `client persist` — note it has no `run()`, it is not a loader plugin. Config only supplies `systemd_service_name` / `task_name`; the four enable flags were unread and are gone (#123) |
 | 5 | Payload generation | `payloads/generator.py` | ✅ PyInstaller exe/onefile/onedir + a PS **download-stager**. See caveat below |
 
 **Note on #5:** `--ps-stager` produces `Invoke-WebRequest` + `Start-Process` — a
@@ -353,7 +353,7 @@ each `client …` prefix hands to its module.
 19. ~~**No coverage measurement, so "579 tests" said nothing about what is exercised.**~~
     **Fixed in #80.** `pytest-cov` is in `[dev]` and the lock, and
     `python -m pytest --cov` measures `c2/` and `config/` with the missing line
-    ranges, locally and on CI. The tree measures **51.6%**, and
+    ranges, locally and on CI. The tree measures **54.4%**, and
     `[tool.coverage.report].fail_under = 51.3` makes a drop fail the build — a
     ratchet, not a target. The scope lives in `[tool.coverage.run]` so a bare `--cov`
     is the whole command, and the 3.12 CI leg appends the per-file table to the job
@@ -362,21 +362,52 @@ each `client …` prefix hands to its module.
     no coverage installed, and therefore that measuring coverage changes nothing
     about what the tests do. **The issue's suggested "report first, decide on a gate
     later" is honoured in the config rather than by waiting:** the baseline was read
-    and the floor set in the same change. **The floor is 0.3 under the measurement,
-    not 0.07, because the measurement is host-dependent:** six statements in
+    and the floor set in the same change. **The floor is 3.06 points under the
+    measurement, not 0.07, because the measurement is host-dependent:** six statements in
     `portscan` (whether `connect_ex` raises or returns) and `privesc_detect` (whether
     `/var/run/docker.sock` exists) depend on the machine, and readings have come back
     0.13 points apart. A floor inside that band would answer "which runner is this"
     instead of "did coverage drop", so the gate sits below it and still trips on
-    anything as large as a module losing its tests. **The floor has ratcheted twice:**
-    it was 46.8 against a 47.07% tree and moved to 47.7 when #99 added
+    anything as large as a module losing its tests. **The floor has ratcheted three
+    times:** it was 46.8 against a 47.07% tree and moved to 47.7 when #99 added
     `c2/version.py` and the total rose to 47.96%, moved to 50.3 after the
     browser-data tests took the total to 50.56%, and then to 51.3 after the shared
-    platform-data interface and its tests took it to 51.59%. A floor left behind stops
-    ratcheting. The gate is on the **total**, not per file, because `screenshot`,
-    `keylogger`, `webcam_capture` and `browser_cookies` are gated on Windows, macOS or
+    platform-data interface and its tests took it to 51.59%. The tree now measures
+    54.4% against that 51.3 floor — a 3.06-point margin, about 152 of the 4,982
+    measured statements. The rounded gate trips below 51.25%, after 155 statements
+    newly go dark. A floor left behind stops ratcheting. The gate is on the **total**,
+    not per file, because `screenshot`, `keylogger`, `webcam_capture` and
+    `browser_cookies` are gated on Windows, macOS or
     root and their numbers describe the runner; the docs say so, so the next person
     does not "fix" one by deleting its tests.
+
+20. ~~**The persistence config block's four enable flags were read by nothing.**~~
+    **Deleted.** `default.yaml` documented `cron`, `systemd`, `registry_run` and
+    `scheduled_task` as if they selected behaviour. `_handle_persistence()`
+    dispatched on the operator command (`client persist cron|systemd|registry|task`)
+    and never consulted those keys; only `systemd_service_name` and `task_name`
+    were read. Setting a flag to `true` installed nothing, and `false` prevented
+    nothing. The flags are gone, the two name keys stay, and
+    `tests/test_config.py::TestPersistenceFlagsStayRemoved` fails if a flag
+    returns to the bundled YAML or if shipping code starts reading one.
+    **Why delete rather than wire:** persistence is an explicit operator action
+    at engagement time, so a config-level enable flag has no moment to act on.
+    Same reasoning as Fixed #12 and Fixed #15: deleting is reversible, a
+    half-wired block is not.
+
+21. ~~**Every profile carried a `method:` key that no code read.**~~ **Deleted.**
+    Both shipped profiles listed `method:` under each of the five request blocks,
+    and `USER_GUIDE.md`'s custom-profile example copied it. The client hardcodes
+    the verb at each call site (`session.get` / `session.post` / `session.put`)
+    and the handler routes by `do_GET` / `do_POST` / `do_PUT`, so editing the
+    key changed nothing. The keys are gone, `AGENTS.md` records that the verb is
+    fixed by the protocol, and
+    `tests/test_profiles.py::TestEveryProfileKeyHasAReader` fails if a shipped
+    profile grows a key outside the live contract (or if `method:` comes back).
+    **Why delete rather than wire:** a configurable verb is a protocol change on
+    both sides — the handler's three `do_*` methods are the routing table — and
+    belongs in its own change, not a decorative key. Same call as Fixed #12 and
+    Fixed #15.
 
 ---
 
@@ -439,7 +470,7 @@ Added on `cursor/dev-scaffolding-493e` — the repo previously had none of this:
 
 | Thing | State |
 |---|---|
-| `tests/` | 724 tests, hermetic (no network, no root): ~9 s on a bare `.[dev]` install (33 skip), ~22 s with the optional extras installed (1 skip) |
+| `tests/` | 824 tests, hermetic (no network, no root): 791 passed / 33 skipped on a bare `.[dev]` install (~9 s), 823 passed / 1 skipped with the optional extras (~22 s) |
 | CI | `.github/workflows/tests.yml` — `ruff check` (pyflakes + `E9`, defect-only, no formatting), pytest on 3.10 and 3.12 (3.12 also measures coverage against the `fail_under` floor and writes the table to the job summary), `compileall`, a `mypy` job that compares the tree against `mypy_baseline.txt` on 3.10 (new findings fail, known ones do not), a `websocket-floor` job that pins `websockets` to the exact floor `pyproject.toml` declares (and proves the newest release below it is refused), plus a loopback smoke test that asserts a session registers and a command round-trips |
 | Packaging | `pyproject.toml` — `requires-python = ">=3.10"`, extras `[console]`, `[multiop]`, `[websocket]`, `[clipboard]`, `[keylogger]`, `[webcam]`, `[build]`, `[dev]` and `[all]` (every runtime extra); console scripts `c2-server`, `c2-client`, `c2-payload`. All six commands take `--version`, read from the installed distribution metadata (Fixed #18) |
 | Licence | `LICENSE` — MIT |

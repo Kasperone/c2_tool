@@ -242,6 +242,13 @@ class SessionManager:
         sid = session_id if session_id is not None else self.active_session_id
         if not self.activity_log:
             return None
+        # `attach_output()` treats an empty output column as unanswered, so
+        # recording "" cannot close a waiting command. With nothing pending it
+        # would insert a command-less junk row that still looks unanswered and
+        # steals the next real output (#120). Refuse "" here so both transports
+        # share that rule; a failed POST never reaches this method.
+        if not output:
+            return None
         if self.activity_log.attach_output(sid, output):
             return None
         return self.activity_log.log_command(sid, "", output=output)

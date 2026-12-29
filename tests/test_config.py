@@ -164,3 +164,102 @@ class TestDomainFrontingStaysRemoved:
                 offenders.append(f"{root / name}: {hit}")
         assert not offenders, offenders
 
+
+class TestPersistenceFlagsStayRemoved:
+    """#123: the four enable flags were read by nothing, so they were deleted.
+
+    Persistence is installed by an explicit `client persist <method>` command;
+    a config-level enable flag had no moment to act on. The section remains for
+    the default service/task names. Pinned the same way as the domain-fronting
+    and profile `data:` deletions: the bundled file, and the shipping readers.
+    """
+
+    KEYS = ("cron", "systemd", "registry_run", "scheduled_task")
+
+    def _bundled_persistence(self):
+        from config.config import DEFAULT_CONFIG_PATH
+
+        return load_config(DEFAULT_CONFIG_PATH).get("persistence", {})
+
+    def test_bundled_default_has_no_enable_flags(self):
+        persistence = self._bundled_persistence()
+        for key in self.KEYS:
+            assert key not in persistence, key
+
+    def test_enable_flag_keys_appear_nowhere_in_the_bundled_yaml(self):
+        """A re-add must fail wherever it lands, not only under `persistence:`."""
+        import pathlib
+        import re
+
+        from config.config import DEFAULT_CONFIG_PATH
+
+        text = pathlib.Path(DEFAULT_CONFIG_PATH).read_text(encoding="utf-8")
+        hits = [
+            key for key in self.KEYS
+            if re.search(rf"(?m)^\s*{re.escape(key)}\s*:", text)
+        ]
+        assert not hits, hits
+
+    def test_default_names_remain(self):
+        persistence = self._bundled_persistence()
+        assert persistence.get("systemd_service_name")
+        assert persistence.get("task_name")
+
+    def test_section_is_still_validated_as_a_mapping(self):
+        from config.config import MAPPING_SECTIONS
+
+        assert "persistence" in MAPPING_SECTIONS
+
+    def test_no_shipping_module_reads_the_enable_flags(self):
+        """If someone wires a flag later, that must arrive with a real test.
+
+        `cron` and `systemd` are method names, so a substring grep would match
+        the dispatcher. This walks attribute and subscript reads of
+        `persistence.<flag>` instead. Scoped to the shipping tree — including
+        `tests/` would match this class's own key list.
+        """
+        import ast
+        import pathlib
+
+        root = pathlib.Path(__file__).resolve().parent.parent
+        flags = set(self.KEYS)
+        shipping = [
+            p for sub in ("c2", "config", "payloads")
+            for p in (root / sub).rglob("*.py")
+        ]
+        shipping += [
+            root / n for n in ("run_server.py", "run_client.py", "generate_payload.py")
+        ]
+        offenders = []
+        for path in shipping:
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="ignore"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Attribute) and node.attr in flags:
+                    value = node.value
+                    if isinstance(value, ast.Attribute) and value.attr == "persistence":
+                        offenders.append(f"{path}: persistence.{node.attr}")
+                    elif isinstance(value, ast.Name) and value.id == "persistence":
+                        offenders.append(f"{path}: persistence.{node.attr}")
+                elif isinstance(node, ast.Subscript):
+                    sl = node.slice
+                    key = sl.value if isinstance(sl, ast.Constant) else None
+                    if key not in flags:
+                        continue
+                    target = node.value
+                    if isinstance(target, ast.Attribute) and target.attr == "persistence":
+                        offenders.append(f"{path}: persistence[{key!r}]")
+                    elif isinstance(target, ast.Name) and target.id == "persistence":
+                        offenders.append(f"{path}: persistence[{key!r}]")
+                elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                    if node.func.attr != "get" or not node.args:
+                        continue
+                    arg0 = node.args[0]
+                    key = arg0.value if isinstance(arg0, ast.Constant) else None
+                    if key not in flags:
+                        continue
+                    target = node.func.value
+                    if isinstance(target, ast.Attribute) and target.attr == "persistence":
+                        offenders.append(f"{path}: persistence.get({key!r})")
+                    elif isinstance(target, ast.Name) and target.id == "persistence":
+                        offenders.append(f"{path}: persistence.get({key!r})")
+        assert not offenders, offenders
